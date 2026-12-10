@@ -130,8 +130,8 @@
 
         els.badges.appendChild(chip(method === 'Transcode' ? 'Transcode'
             : (method === 'DirectStream' ? 'Direct stream' : 'Direct play'), '', methodIcon));
-        els.badges.appendChild(chip(Player.hasAvplay ? 'AVPlay' : 'HTML5', '',
-            Player.hasAvplay ? 'tv' : 'monitor'));
+        els.badges.appendChild(chip(Player.mode === 'avplay' ? 'AVPlay' : 'HTML5', '',
+            Player.mode === 'avplay' ? 'tv' : 'monitor'));
 
         if (SyncPlay.isEnabled()) {
             var group = SyncPlay.getGroup();
@@ -1129,7 +1129,7 @@
        file's (AudioPrefs.avplayIndex). Anything else returns false and the
        caller restarts through the server. */
     function switchAudioInPlace(stream) {
-        if (!session || session.playMethod !== 'DirectPlay' || !Player.hasAvplay) return false;
+        if (!session || session.playMethod !== 'DirectPlay' || Player.mode !== 'avplay') return false;
         if (!AudioPrefs.directPlayable(stream, surroundOn(), Store.pref('allowFlac', false) === true)) return false;
 
         var info = Player.getAudioTracks();
@@ -1209,7 +1209,7 @@
        is missing or not a real listing, so a quirk cannot cause a restart. */
     function checkAudioDecoded() {
         if (!session || session.stopping || session.playMethod !== 'DirectPlay') return;
-        if (session.retriedTranscode || !Player.hasAvplay) return;
+        if (session.retriedTranscode || Player.mode !== 'avplay') return;
         if (!AudioPrefs.streams(session.source).length) return;
 
         var info = Player.getAudioTracks();

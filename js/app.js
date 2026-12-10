@@ -187,6 +187,14 @@
                    Keeping the input as the current node lets the spatial
                    search pick the button underneath it. */
                 if (isTextInput(active) && (dir === 'left' || dir === 'right')) return;
+                /* A value row (Settings → Equalizer) takes LEFT/RIGHT to step
+                   its value instead of moving focus. */
+                if ((dir === 'left' || dir === 'right') && active &&
+                        typeof active.onAdjust === 'function') {
+                    event.preventDefault();
+                    active.onAdjust(dir === 'right' ? 1 : -1);
+                    return;
+                }
                 if (U.moveFocus(document, dir)) event.preventDefault();
                 return;
             }
@@ -299,7 +307,7 @@
         if (!want) return result;
 
         if (result.method === 'DirectPlay') {
-            if (Player.hasAvplay && AudioPrefs.directPlayable(want, base.surround, base.flac)) {
+            if (Player.mode === 'avplay' && AudioPrefs.directPlayable(want, base.surround, base.flac)) {
                 result.audioIndex = want.Index;
                 result.audioInPlace = true;
                 return result;

@@ -47,13 +47,17 @@ run on any Tizen TV from 2015 onwards.
   narrow to one genre. The choice is remembered per library. The star tab in the
   top bar lists everything you have favorited, across all libraries, with the
   same Sort and Filter controls.
-- **Play** — Samsung AVPlay hardware decoding with an HTML5 fallback, automatic
-  transcode retry when direct play fails, up-next autoplay, resume positions and
-  watched state.
+- **Play** — Samsung AVPlay hardware decoding with an HTML5 fallback, selectable
+  in Settings when one engine misbehaves, automatic transcode retry when direct
+  play fails, up-next autoplay, resume positions and watched state.
 - **Subtitles and audio** — a per-title subtitle picker (remembered per movie and
   per series) and an audio-track picker. Text subtitles are fetched as WebVTT and
   drawn by the client, so they do not force a transcode; image subtitles
   (PGS/VOBSUB) restart with a burn-in.
+- **Equalizer** — a parametric EQ in Settings: any number of bands, each with its
+  own type, frequency, gain and Q, plus a preamp. Web Audio can only shape the
+  HTML5 player's sound; on the TV's AVPlay path it is stored but inert, and the
+  screen says so.
 - **Surround sound** — up to 5.1 (AC3 / E-AC3) is kept end to end, including when
   only the video needs transcoding; see [Audio](#audio). A preferred audio
   language, and the track you pick for a movie or series, are remembered.

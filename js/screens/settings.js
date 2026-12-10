@@ -56,6 +56,158 @@
         return row;
     }
 
+    /* A row whose value LEFT/RIGHT steps; OK steps it up as well. Holding a
+       direction speeds up, so a long range is still a short press. `step`
+       gets (direction, speed) and returns the new value's label. */
+    function stepperRow(label, hint, key, value, step, icon) {
+        var lastAt = 0;
+        var streak = 0;
+        var row = UI.listRow({
+            title: label, desc: hint, icon: icon, value: '\u2039 ' + value + ' \u203a', key: key,
+            onClick: function () { adjust(1); }
+        });
+        function adjust(direction) {
+            var now = Date.now();
+            streak = now - lastAt < 250 ? streak + 1 : 0;
+            lastAt = now;
+            var speed = streak > 30 ? 20 : streak > 15 ? 5 : streak > 5 ? 2 : 1;
+            row.setValue('\u2039 ' + step(direction, speed) + ' \u203a');
+        }
+        row.onAdjust = adjust;
+        return row;
+    }
+
+    /* Parametric EQ: preamp plus any number of bands. Each band has a type
+       (Peak, shelves, pass filters, notch) and its own frequency, gain and Q;
+       rows a type ignores are left out. Adding, removing or retyping a band
+       rebuilds the band list and puts focus back where the viewer was. */
+    function equalizerSection(list) {
+        var STEP_HINT = '\u25c0 \u25b6 to adjust, hold to go faster.';
+        var box = U.el('div', 'eq-bands');
+        list.appendChild(box);
+
+        function render(focusKey) {
+            while (box.firstChild) box.removeChild(box.firstChild);
+            var cfg = Eq.config();
+
+            box.appendChild(stepperRow(
+                'EQ preamp',
+                'Overall level before the bands. Lower it when boosting so loud scenes do not clip. ' + STEP_HINT,
+                'set-eq-preamp', Eq.dbLabel(cfg.preamp),
+                function (dir, speed) {
+                    var now = Eq.config().preamp;
+                    return Eq.dbLabel(Eq.setPreamp(Eq.stepGain(now, dir, speed, Eq.LIMITS.preamp)));
+                }, 'audio'
+            ));
+
+            if (!cfg.bands.length) {
+                var empty = statusBlock('set-eq-empty', 'No equalizer bands');
+                empty.line.textContent = 'No bands yet. Add one below; you can add as many as you like.';
+                box.appendChild(empty.box);
+            }
+
+            for (var i = 0; i < cfg.bands.length; i++) {
+                (function (index, band) {
+                    var n = index + 1;
+                    var info = Eq.typeInfo(band.type);
+                    var head = section('Band ' + n + '  \u00b7  ' + Eq.bandSummary(band));
+                    box.appendChild(head);
+                    function refreshHead(b) { head.textContent = 'Band ' + n + '  \u00b7  ' + Eq.bandSummary(b); }
+
+                    var typeIndex = 0;
+                    for (var t = 0; t < Eq.TYPES.length; t++) if (Eq.TYPES[t].value === band.type) typeIndex = t;
+                    function setType(next) {
+                        typeIndex = (next + Eq.TYPES.length) % Eq.TYPES.length;
+                        Eq.setBand(index, 'type', Eq.TYPES[typeIndex].value);
+                        render('set-eq-' + n + '-type');
+                    }
+                    var typeRow = UI.listRow({
+                        title: 'Band ' + n + ' type',
+                        desc: 'Peak, Low shelf, High shelf, Low pass, High pass, Band pass or Notch. OK or \u25c0 \u25b6 to change.',
+                        icon: 'audio', value: info.label, key: 'set-eq-' + n + '-type',
+                        onClick: function () { setType(typeIndex + 1); }
+                    });
+                    typeRow.onAdjust = function (dir) { setType(typeIndex + dir); };
+                    box.appendChild(typeRow);
+
+                    box.appendChild(stepperRow(
+                        'Band ' + n + ' frequency',
+                        (info.gain ? 'Centre or corner frequency, 20 Hz to 20 kHz. ' : 'Cutoff or centre frequency, 20 Hz to 20 kHz. ') + STEP_HINT,
+                        'set-eq-' + n + '-freq', Eq.hzLabel(band.freq),
+                        function (dir, speed) {
+                            var b = Eq.config().bands[index];
+                            b = Eq.setBand(index, 'freq', Eq.stepFreq(b.freq, dir, speed));
+                            refreshHead(b);
+                            return Eq.hzLabel(b.freq);
+                        }, 'audio'
+                    ));
+
+                    if (info.gain) {
+                        box.appendChild(stepperRow(
+                            'Band ' + n + ' gain',
+                            '\u221224 to +24 dB in 0.5 dB steps. ' + STEP_HINT,
+                            'set-eq-' + n + '-gain', Eq.dbLabel(band.gain),
+                            function (dir, speed) {
+                                var b = Eq.config().bands[index];
+                                b = Eq.setBand(index, 'gain', Eq.stepGain(b.gain, dir, speed, Eq.LIMITS.gain));
+                                refreshHead(b);
+                                return Eq.dbLabel(b.gain);
+                            }, 'audio'
+                        ));
+                    }
+
+                    if (info.q) {
+                        box.appendChild(stepperRow(
+                            'Band ' + n + ' Q',
+                            'Width: low Q is broad and gentle, high Q is narrow (0.1 to 30). ' + STEP_HINT,
+                            'set-eq-' + n + '-q', Eq.qLabel(band.q),
+                            function (dir, speed) {
+                                var b = Eq.config().bands[index];
+                                b = Eq.setBand(index, 'q', Eq.stepQ(b.q, dir, speed));
+                                refreshHead(b);
+                                return Eq.qLabel(b.q);
+                            }, 'audio'
+                        ));
+                    }
+
+                    box.appendChild(UI.buttonRow([UI.button({
+                        label: 'Remove band ' + n, icon: 'close', key: 'set-eq-' + n + '-remove',
+                        onClick: function () {
+                            Eq.removeBand(index);
+                            var left = Eq.config().bands.length;
+                            render(left ? 'set-eq-' + Math.min(n, left) + '-type' : 'set-eq-add');
+                        }
+                    })], { className: 'pad' }));
+                })(i, cfg.bands[i]);
+            }
+
+            box.appendChild(UI.buttonRow([
+                UI.button({
+                    label: 'Add band', icon: 'plus', primary: true, key: 'set-eq-add',
+                    onClick: function () {
+                        var index = Eq.addBand();
+                        render('set-eq-' + (index + 1) + '-type');
+                    }
+                }),
+                UI.button({
+                    label: 'Reset equalizer', icon: 'refresh', key: 'set-eq-reset',
+                    onClick: function () {
+                        Eq.reset();
+                        render('set-eq-add');
+                        U.toast('Equalizer reset: no bands, preamp 0 dB');
+                    }
+                })
+            ], { className: 'pad' }));
+
+            if (focusKey) {
+                var target = box.querySelector('[data-key="' + focusKey + '"]');
+                if (target) U.focusNode(target);
+            }
+        }
+
+        render();
+    }
+
     /* Read-only status text is one focus stop so DOWN reveals it. */
     function statusBlock(key, label) {
         var box = U.el('div', 'diagnostics');
@@ -87,6 +239,22 @@
             page.appendChild(list);
 
             list.appendChild(section('Playback'));
+            var engineChoice = Store.pref('engine', 'auto');
+            if (engineChoice === 'avplay' && !Player.hasAvplay) engineChoice = 'auto';
+            var engineOptions = [{ value: 'auto', label: 'Auto' }];
+            if (Player.hasAvplay) engineOptions.push({ value: 'avplay', label: 'AVPlay' });
+            engineOptions.push({ value: 'html5', label: 'HTML5' });
+            list.appendChild(choiceRow(
+                'Playback engine',
+                'Auto uses AVPlay, the TV\u2019s hardware decoder, when there is one, and the HTML5 player in a browser. AVPlay handles more formats; HTML5 is the app\u2019s own player, and the equalizer works only there.',
+                engineOptions,
+                engineChoice,
+                function (value) {
+                    Store.setPref('engine', value);
+                    U.toast('Takes effect on the next playback');
+                },
+                'tv'
+            ));
             list.appendChild(toggleRow(
                 'Auto-skip intros',
                 'Jump past detected intros without asking (Intro Skipper / Media Segments).',
@@ -189,6 +357,23 @@
                 function (value) { Store.setPref('autoAdvance', value); },
                 'forward'
             ));
+
+            list.appendChild(section('Equalizer'));
+            list.appendChild(toggleRow(
+                'Equalizer',
+                'Shape the sound with a parametric EQ: as many bands as you like, each with its own type, frequency, gain and Q. Changes apply right away.',
+                Eq.config().enabled,
+                function (value) { Eq.setEnabled(value); },
+                'audio'
+            ));
+            if (!Eq.canProcess()) {
+                var eqNote = statusBlock('set-eq-note', 'Equalizer availability');
+                eqNote.line.innerHTML = Player.mode === 'avplay'
+                    ? 'The equalizer cannot reach <b>AVPlay</b>: the TV plays sound through its own hardware path, which apps cannot filter. Settings are kept, but they shape sound only on the HTML5 engine. Use the TV\u2019s own Sound settings (Expert Settings \u2192 Equalizer) for now.'
+                    : 'This browser has no Web Audio support, so the equalizer has no effect.';
+                list.appendChild(eqNote.box);
+            }
+            equalizerSection(list);
 
             list.appendChild(section('SyncPlay'));
             list.appendChild(toggleRow(
@@ -293,7 +478,8 @@
 
             list.appendChild(section('Server & Device'));
             var device = statusBlock('set-device', 'Server and device details');
-            device.line.innerHTML = 'Engine: <b>' + (Player.hasAvplay ? 'AVPlay (native)' : 'HTML5 (development fallback)') + '</b>' +
+            device.line.innerHTML = 'Engine: <b>' + (Player.mode === 'avplay' ? 'AVPlay (native)' : 'HTML5 (development fallback)') + '</b>' +
+                (Store.pref('engine', 'auto') === 'auto' ? ' (automatic)' : ' (chosen in Settings)') +
                 '<br>Device ID: ' + U.esc(Store.deviceId().slice(0, 12)) + '…' +
                 '<br>Client: JellyLean ' + Api.version +
                 (lastPlaybackLine() ? '<br>' + lastPlaybackLine() : '');
