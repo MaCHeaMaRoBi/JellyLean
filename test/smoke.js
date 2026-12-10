@@ -1240,6 +1240,26 @@ async function main() {
             " function (n) { return /Engine/.test(n.textContent); })[0].textContent");
         check('settings reports the playback engine', /HTML5/.test(diagnostics), diagnostics);
 
+        /* Engine choice: a browser without AVPlay offers Auto and HTML5, and
+           the choice must reach the player without a reload. */
+        var engineRow = await evaluate(
+            "(document.querySelector('[data-key=\"set-Playback engine\"] .pill') || {}).textContent || ''");
+        check('settings offers a playback engine choice', engineRow === 'Auto', engineRow);
+        await evaluate("U.focusNode(document.querySelector('[data-key=\"set-Playback engine\"]')); true");
+        await press('Enter', 13);
+        await sleep(150);
+        var enginePick = await evaluate(
+            "({ pref: Store.pref('engine', 'auto'), mode: Player.mode," +
+            " label: document.querySelector('[data-key=\"set-Playback engine\"] .pill').textContent })");
+        check('choosing HTML5 sticks and drives the player',
+            enginePick.pref === 'html5' && enginePick.mode === 'html5' && /HTML5/.test(enginePick.label),
+            enginePick.pref + ' ' + enginePick.mode + ' ' + enginePick.label);
+        await press('Enter', 13);
+        await sleep(150);
+        check('cycling the engine row returns to Auto',
+            (await evaluate("Store.pref('engine', 'auto')")) === 'auto' &&
+            (await evaluate("Player.mode")) === 'html5');
+
         var audioRowsText = await evaluate(
             "['set-Audio output','set-Audio language','set-Allow HEVC direct play'].map(function (k) {" +
             " var n = document.querySelector('[data-key=\"' + k + '\"]'); return n ? n.textContent : ''; }).join('|')");

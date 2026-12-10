@@ -10,8 +10,18 @@
     var hasAvplay = !!(global.webapis && global.webapis.avplay);
     var av = hasAvplay ? global.webapis.avplay : null;
 
+    /* 'auto' uses AVPlay where the TV exposes it and HTML5 otherwise. The two
+       explicit choices let a firmware that breaks one engine be escaped
+       without a rebuild; the pref is read at open time. */
+    function desiredMode() {
+        var pref = global.Store ? global.Store.pref('engine', 'auto') : 'auto';
+        if (pref === 'avplay' && hasAvplay) return 'avplay';
+        if (pref === 'html5') return 'html5';
+        return hasAvplay ? 'avplay' : 'html5';
+    }
+
     var state = {
-        mode: hasAvplay ? 'avplay' : 'html5',
+        mode: desiredMode(),
         url: '',
         item: null,
         mediaSource: null,
@@ -221,6 +231,7 @@
             videoEl = document.createElement('video');
             videoEl.id = 'html5Video';
             videoEl.setAttribute('playsinline', '');
+            videoEl.setAttribute('preload', 'auto');
             stage().appendChild(videoEl);
         }
         videoEl.addEventListener('loadedmetadata', function () {
@@ -251,9 +262,27 @@
         return videoEl;
     }
 
+    /* Throws the <video> away so the next one starts clean. */
+    function dropVideoElement() {
+        if (!videoEl) return;
+        try { videoEl.pause(); videoEl.removeAttribute('src'); videoEl.load(); } catch (e) { /* ignore */ }
+        if (videoEl.parentNode) videoEl.parentNode.removeChild(videoEl);
+        videoEl = null;
+    }
+
     function html5Open(options, gen) {
         var node = ensureVideoElement();
+        /* An element the equalizer captured stays captured, so with the
+           equalizer off a new one restores the plain audio path. */
+        if (global.Eq && global.Eq.isCaptured(node) && !global.Eq.config().enabled) {
+            global.Eq.release();
+            dropVideoElement();
+            node = ensureVideoElement();
+        }
         node.classList.remove('hidden');
+        /* Routes the element through the equalizer when it is on (js/eq.js).
+           Must happen before src is set: it may switch the element to CORS. */
+        if (global.Eq) { global.Eq.prepare(node); global.Eq.resume(); }
         node.src = options.url;
         state.opened = false;
         state.durationMs = 0;
@@ -281,14 +310,19 @@
 
     /* ------------------------------------------------------------ public */
 
-    Player.mode = state.mode;
     Player.hasAvplay = hasAvplay;
+    /* What the settings page and the band badges ask: the engine that will
+       play (before a title is opened) or the one that is playing now. */
+    Object.defineProperty(Player, 'mode', {
+        get: function () { return state.opened ? state.mode : desiredMode(); }
+    });
     Player.engine = function () {
-        return state.mode === 'avplay' ? 'AVPlay (hardware)' : 'HTML5 <video>';
+        return Player.mode === 'avplay' ? 'AVPlay (hardware)' : 'HTML5 <video>';
     };
 
     Player.open = function (options) {
         Player.close();
+        state.mode = desiredMode();
         var gen = ++generation;
         state.url = options.url;
         state.item = options.item || null;
@@ -328,6 +362,7 @@
             Player.emit('playing');
         } else if (videoEl) {
             /* The <video> element's own 'playing' listener announces it. */
+            if (global.Eq) global.Eq.resume();
             var p = videoEl.play();
             if (p && p.catch) p.catch(function () {});
         }
