@@ -843,6 +843,24 @@
         els.subtitleBtn.title = label;
     }
 
+    /* Subtitle size/background are device prefs, applied when the player
+       mounts; the text itself sits in an inline span so a background hugs
+       each line instead of painting a full-width bar. */
+    function applySubtitleStyle() {
+        if (!els || !els.subtitleLayer) return;
+        var layer = els.subtitleLayer;
+        var size = Store.pref('subtitleSize', 'medium');
+        if (size !== 'small' && size !== 'large') size = 'medium';
+        var bg = Store.pref('subtitleBg', 'none');
+        if (bg !== 'soft' && bg !== 'opaque') bg = 'none';
+        layer.className = layer.className
+            .replace(/\bsize-(small|medium|large)\b/g, '')
+            .replace(/\bbg-(none|soft|opaque)\b/g, '')
+            .replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+        layer.classList.add('size-' + size);
+        layer.classList.add('bg-' + bg);
+    }
+
     function paintSubtitles(positionMs) {
         if (!session || !els || !els.subtitleLayer) return;
 
@@ -850,7 +868,13 @@
         if (text === session.subtitleText) return;
 
         session.subtitleText = text;
-        els.subtitleLayer.textContent = text;
+        var span = els.subtitleLayer.firstChild;
+        if (!span || span.className !== 'subtitle-text') {
+            span = U.el('span', 'subtitle-text');
+            U.clear(els.subtitleLayer);
+            els.subtitleLayer.appendChild(span);
+        }
+        span.textContent = text;
         els.subtitleLayer.classList[text ? 'remove' : 'add']('hidden');
     }
 
@@ -1527,6 +1551,7 @@
                 playGlyph: null,
                 subtitleLayer: U.$('#subtitleLayer')
             };
+            applySubtitleStyle();
 
             /* A text field may still own focus from the setup screen. */
             if (document.activeElement && document.activeElement.blur) {

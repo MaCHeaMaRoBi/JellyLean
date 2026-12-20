@@ -90,13 +90,45 @@
             while (box.firstChild) box.removeChild(box.firstChild);
             var cfg = Eq.config();
 
+            function presetLabel() {
+                var id = Eq.presetOf(Eq.config());
+                return id === 'custom' ? 'Custom' : Eq.presetById(id).label;
+            }
+
+            function stepPreset(direction) {
+                var current = Eq.presetOf(Eq.config());
+                var index = -1;
+                for (var p = 0; p < Eq.PRESETS.length; p++) {
+                    if (Eq.PRESETS[p].id === current) index = p;
+                }
+                var next;
+                if (index < 0) next = direction > 0 ? 0 : Eq.PRESETS.length - 1;
+                else next = (index + direction + Eq.PRESETS.length) % Eq.PRESETS.length;
+                Eq.applyPreset(Eq.PRESETS[next].id);
+                render('set-eq-preset');
+                U.toast('Equalizer preset: ' + Eq.PRESETS[next].label);
+            }
+
+            var presetRow = UI.listRow({
+                title: 'Equalizer preset',
+                desc: 'A starting point: Flat, Bass boost, Voice, Clarity or Night. OK or \u25c0 \u25b6 to change; editing any band makes it Custom.',
+                icon: 'audio', value: presetLabel(), key: 'set-eq-preset',
+                onClick: function () { stepPreset(1); }
+            });
+            presetRow.onAdjust = stepPreset;
+            box.appendChild(presetRow);
+
+            function refreshPreset() { presetRow.setValue(presetLabel()); }
+
             box.appendChild(stepperRow(
                 'EQ preamp',
                 'Overall level before the bands. Lower it when boosting so loud scenes do not clip. ' + STEP_HINT,
                 'set-eq-preamp', Eq.dbLabel(cfg.preamp),
                 function (dir, speed) {
                     var now = Eq.config().preamp;
-                    return Eq.dbLabel(Eq.setPreamp(Eq.stepGain(now, dir, speed, Eq.LIMITS.preamp)));
+                    var next = Eq.setPreamp(Eq.stepGain(now, dir, speed, Eq.LIMITS.preamp));
+                    refreshPreset();
+                    return Eq.dbLabel(next);
                 }, 'audio'
             ));
 
@@ -138,6 +170,7 @@
                             var b = Eq.config().bands[index];
                             b = Eq.setBand(index, 'freq', Eq.stepFreq(b.freq, dir, speed));
                             refreshHead(b);
+                            refreshPreset();
                             return Eq.hzLabel(b.freq);
                         }, 'audio'
                     ));
@@ -151,6 +184,7 @@
                                 var b = Eq.config().bands[index];
                                 b = Eq.setBand(index, 'gain', Eq.stepGain(b.gain, dir, speed, Eq.LIMITS.gain));
                                 refreshHead(b);
+                                refreshPreset();
                                 return Eq.dbLabel(b.gain);
                             }, 'audio'
                         ));
@@ -165,6 +199,7 @@
                                 var b = Eq.config().bands[index];
                                 b = Eq.setBand(index, 'q', Eq.stepQ(b.q, dir, speed));
                                 refreshHead(b);
+                                refreshPreset();
                                 return Eq.qLabel(b.q);
                             }, 'audio'
                         ));
@@ -356,6 +391,38 @@
                 Store.pref('autoAdvance', true),
                 function (value) { Store.setPref('autoAdvance', value); },
                 'forward'
+            ));
+
+            list.appendChild(section('Subtitles'));
+            list.appendChild(choiceRow(
+                'Subtitle size',
+                'How tall the drawn text subtitles are. Large is easier to read from the far end of a big room.',
+                [
+                    { value: 'small', label: 'Small' },
+                    { value: 'medium', label: 'Medium' },
+                    { value: 'large', label: 'Large' }
+                ],
+                Store.pref('subtitleSize', 'medium'),
+                function (value) {
+                    Store.setPref('subtitleSize', value);
+                    U.toast('Takes effect on the next playback');
+                },
+                'captions'
+            ));
+            list.appendChild(choiceRow(
+                'Subtitle background',
+                'A backdrop behind the subtitle text makes it easier to read over bright scenes. Soft dims the picture slightly; Opaque is solid black.',
+                [
+                    { value: 'none', label: 'None' },
+                    { value: 'soft', label: 'Soft' },
+                    { value: 'opaque', label: 'Opaque' }
+                ],
+                Store.pref('subtitleBg', 'none'),
+                function (value) {
+                    Store.setPref('subtitleBg', value);
+                    U.toast('Takes effect on the next playback');
+                },
+                'captions'
             ));
 
             list.appendChild(section('Equalizer'));

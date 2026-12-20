@@ -119,8 +119,22 @@ var SIMILAR = [
         RunTimeTicks: 660000000, ImageTags: { Primary: 'movie3' }, UserData: {} }
 ];
 
+/* Extra titles in the Movies library spanning two more initials, so the A-Z
+   jump has something to jump between; neither has Comedy, so the genre-filter
+   checks that expect just Big Buck Bunny stay unchanged. */
+var CHARLIE_MOVIE = {
+    Id: 'movie-charlie', Name: 'Charlie Test', Type: 'Movie', ProductionYear: 2012,
+    RunTimeTicks: 720000000, ImageTags: { Primary: 'movie-charlie' },
+    Genres: ['Animation'], UserData: { PlaybackPositionTicks: 0 }
+};
+var ZULU_MOVIE = {
+    Id: 'movie-zulu', Name: 'Zulu Test', Type: 'Movie', ProductionYear: 2014,
+    RunTimeTicks: 900000000, ImageTags: { Primary: 'movie-zulu' },
+    Genres: ['Animation'], UserData: { PlaybackPositionTicks: 0 }
+};
+
 var ITEMS = {};
-[MOVIE, SERIES, SEASON0, SEASON, EPISODE, EPISODE2, SPECIAL].concat(SIMILAR).forEach(function (item) { ITEMS[item.Id] = item; });
+[MOVIE, CHARLIE_MOVIE, ZULU_MOVIE, SERIES, SEASON0, SEASON, EPISODE, EPISODE2, SPECIAL].concat(SIMILAR).forEach(function (item) { ITEMS[item.Id] = item; });
 (MOVIE.People || []).forEach(function (person) { ITEMS[person.Id] = person; });
 
 /* Favorite and watched marks the client sets. They live here, not on the item
@@ -142,7 +156,7 @@ function marked(item) {
    and episodes, or the whole catalogue when there is no parent (the Favorites
    screen asks that way). */
 function catalogueFor(parentId) {
-    if (parentId === MOVIES_LIB.Id) return [MOVIE].concat(RICH_MOVIES);
+    if (parentId === MOVIES_LIB.Id) return [MOVIE, CHARLIE_MOVIE, ZULU_MOVIE].concat(RICH_MOVIES);
     if (parentId === TV_LIB.Id) return [SERIES].concat(RICH_SERIES);
     if (parentId === SERIES.Id || parentId === SEASON.Id) return [SEASON, EPISODE, EPISODE2];
     return [MOVIE, SERIES, SEASON0, SEASON, EPISODE, EPISODE2, SPECIAL].concat(RICH_MOVIES, RICH_SERIES);
@@ -696,7 +710,17 @@ async function handleApi(req, res, url) {
             });
         }
 
-        json(res, 200, { Items: items, TotalRecordCount: items.length, StartIndex: 0 });
+        var start = Number(url.searchParams.get('StartIndex')) || 0;
+        if (start < 0) start = 0;
+        var limitParam = url.searchParams.get('Limit');
+        var limit = limitParam === null ? items.length : Number(limitParam);
+        if (!isFinite(limit) || limit < 0) limit = items.length;
+        var total = items.length;
+        json(res, 200, {
+            Items: items.slice(start, start + limit),
+            TotalRecordCount: total,
+            StartIndex: start
+        });
         return true;
     }
 

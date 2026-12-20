@@ -520,6 +520,42 @@ async function main() {
         check('Any genre clears the genre',
             (await evaluate("(Store.get('libraryFilter:lib-movies') || {}).genre")) === '');
 
+        /* ---- A-Z jump: only initials present in the current listing ---- */
+        await press('ArrowRight', 39);
+        check('right from Filter reaches the A-Z jump',
+            (await evaluate("document.activeElement.getAttribute('data-key')")) === 'lib-alpha');
+        await press('Enter', 13);
+        await waitFor("(document.querySelector('h1.title') || {}).textContent === 'Jump to letter'", 'alpha screen');
+        await waitFor("!!document.querySelector('[data-key=\"alpha-C\"]')", 'letter rows');
+        var alphaKeys = await evaluate(
+            "Array.prototype.map.call(document.querySelectorAll('[data-key^=\"alpha-\"]')," +
+            " function (n) { return n.getAttribute('data-key').slice(6); }).join(',')");
+        check('the letter list offers only initials present, plus Top',
+            alphaKeys === 'top,B,C,Z', alphaKeys);
+        await capture('04c2-alpha');
+        await evaluate("document.querySelector('[data-key=\"alpha-C\"]').focus(); true");
+        await press('Enter', 13);
+        await waitFor("(document.querySelector('h1.title') || {}).textContent === 'Movies' &&" +
+            " document.querySelector('.grid .card') &&" +
+            " document.querySelector('.grid .card')._item.Name === 'Charlie Test'", 'jump to C');
+        check('choosing C starts the grid at the first C title', true);
+        check('a letter jump sorts by name A to Z',
+            (await evaluate("(Store.get('librarySort:lib-movies') || {}).sortBy")) === 'SortName' &&
+            (await evaluate("(Store.get('librarySort:lib-movies') || {}).sortOrder")) === 'Ascending');
+
+        /* Back from the alpha screen lands on A-Z (the saved focus), so the
+           same button reopens it; Top restores the beginning. */
+        check('back from the letter list restores focus to A-Z',
+            (await evaluate("document.activeElement.getAttribute('data-key')")) === 'lib-alpha');
+        await press('Enter', 13);
+        await waitFor("!!document.querySelector('[data-key=\"alpha-top\"]')", 'letter rows again');
+        await evaluate("document.querySelector('[data-key=\"alpha-top\"]').focus(); true");
+        await press('Enter', 13);
+        await waitFor("(document.querySelector('h1.title') || {}).textContent === 'Movies' &&" +
+            " document.querySelector('.grid .card') &&" +
+            " document.querySelector('.grid .card')._item.Name === 'Big Buck Bunny'", 'top of library');
+        check('Top returns to the first title', true);
+
         /* ---- Favorites: every starred title, across libraries ----------- */
         await evaluate("App.tab('favorites'); true");
         await waitFor("(document.querySelector('h1.title') || {}).textContent === 'Favorites'", 'favorites screen');
@@ -624,6 +660,8 @@ async function main() {
             "getComputedStyle(document.querySelector('#html5Video')).display === 'none'");
         check('fallback video stays hidden until used', fallbackHidden);
 
+        /* Subtitle appearance is device prefs, read when the player mounts. */
+        await evaluate("Store.setPref('subtitleSize', 'large'); Store.setPref('subtitleBg', 'soft'); true");
         await press('Enter', 13);
 
         await waitFor("!document.querySelector('#stage').classList.contains('hidden')", 'stage visible');
@@ -659,6 +697,17 @@ async function main() {
         await waitFor("(document.querySelector('#subtitleLayer') || {}).textContent === 'Mock subtitle line'",
             'subtitle cue');
         check('default subtitle is drawn over direct play', true);
+
+        var subtitleStyle = await evaluate(
+            "(function () { var l = document.querySelector('#subtitleLayer');" +
+            " var t = l.querySelector('.subtitle-text');" +
+            " return { size: getComputedStyle(l).fontSize, cls: l.className," +
+            " bg: t ? getComputedStyle(t).backgroundColor : '' }; })()");
+        check('subtitle size and background apply to the drawn text',
+            subtitleStyle.size === '56px' && subtitleStyle.bg === 'rgba(0, 0, 0, 0.55)' &&
+            /size-large/.test(subtitleStyle.cls) && /bg-soft/.test(subtitleStyle.cls),
+            JSON.stringify(subtitleStyle));
+        await evaluate("Store.setPref('subtitleSize', 'medium'); Store.setPref('subtitleBg', 'none'); true");
 
         var fallbackShown = await evaluate(
             "getComputedStyle(document.querySelector('#html5Video')).display !== 'none'");
@@ -1259,6 +1308,44 @@ async function main() {
         check('cycling the engine row returns to Auto',
             (await evaluate("Store.pref('engine', 'auto')")) === 'auto' &&
             (await evaluate("Player.mode")) === 'html5');
+
+        var presetStart = await evaluate(
+            "(document.querySelector('[data-key=\"set-eq-preset\"] .pill') || {}).textContent || ''");
+        check('settings starts the equalizer on Flat', presetStart === 'Flat', presetStart);
+        await evaluate("U.focusNode(document.querySelector('[data-key=\"set-eq-preset\"]')); true");
+        await press('Enter', 13);
+        await sleep(150);
+        check('choosing a preset fills in its bands',
+            (await evaluate("Eq.presetOf(Eq.config())")) === 'bass' &&
+            (await evaluate("(document.querySelector('[data-key=\"set-eq-preset\"] .pill') || {}).textContent")) === 'Bass boost' &&
+            (await evaluate("!!document.querySelector('[data-key=\"set-eq-1-type\"]')")) === true);
+
+        var subtitleRows = await evaluate(
+            "['set-Subtitle size','set-Subtitle background'].map(function (k) {" +
+            " var n = document.querySelector('[data-key=\\\"' + k + '\\\"]');" +
+            " return n ? n.querySelector('.pill').textContent : ''; }).join('|')");
+        check('settings offers subtitle size and background controls', subtitleRows === 'Medium|None', subtitleRows);
+        await evaluate("U.focusNode(document.querySelector('[data-key=\"set-Subtitle size\"]')); true");
+        await press('Enter', 13);
+        await sleep(120);
+        check('subtitle size cycles and persists for the device',
+            (await evaluate("Store.pref('subtitleSize', 'medium')")) === 'large' &&
+            (await evaluate("document.querySelector('[data-key=\"set-Subtitle size\"] .pill').textContent")) === 'Large');
+        await press('Enter', 13);
+        await press('Enter', 13);
+        check('subtitle size cycles back to Medium',
+            (await evaluate("Store.pref('subtitleSize', 'medium')")) === 'medium');
+
+        await evaluate("U.focusNode(document.querySelector('[data-key=\"set-Subtitle background\"]')); true");
+        await press('Enter', 13);
+        await sleep(120);
+        check('subtitle background cycles and persists for the device',
+            (await evaluate("Store.pref('subtitleBg', 'none')")) === 'soft' &&
+            (await evaluate("document.querySelector('[data-key=\"set-Subtitle background\"] .pill').textContent")) === 'Soft');
+        await press('Enter', 13);
+        await press('Enter', 13);
+        check('subtitle background cycles back to None',
+            (await evaluate("Store.pref('subtitleBg', 'none')")) === 'none');
 
         var audioRowsText = await evaluate(
             "['set-Audio output','set-Audio language','set-Allow HEVC direct play'].map(function (k) {" +

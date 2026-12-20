@@ -378,6 +378,147 @@ async function main() {
             "})()");
         ok('SyncPlay websocket authenticates', wsOk);
 
+        /* ---------------------- settings: equalizer and engine ------------ */
+        await evaluate("App.go('settings'); true");
+        await waitFor("!!document.querySelector('[data-key=\"set-Equalizer\"]')", 'equalizer section');
+        ok('settings offers the equalizer');
+
+        var eqEnv = await evaluate(
+            "(function () { return { can: Eq.canProcess(), types: Eq.TYPES.length," +
+            " presets: Eq.PRESETS.length, avplay: !!(window.Player && Player.hasAvplay) }; })()"
+        );
+        if (!eqEnv.can || eqEnv.avplay) throw new Error('EQ not usable here: ' + JSON.stringify(eqEnv));
+        ok('equalizer is usable in this engine', 'WebAudio=true AVPlay=' + eqEnv.avplay +
+            ' types=' + eqEnv.types + ' presets=' + eqEnv.presets);
+
+        async function focusKey(key) {
+            var found = await evaluate(
+                "(function () { var n = document.querySelector('[data-key=\"" + key + "\"]');" +
+                " if (!n) return false; U.focusNode(n); return document.activeElement === n; })()"
+            );
+            if (!found) throw new Error('no focusable ' + key);
+        }
+
+        async function press(key, keyCode) {
+            await cdp.send('Input.dispatchKeyEvent', {
+                type: 'keyDown', key: key,
+                windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode
+            });
+            await cdp.send('Input.dispatchKeyEvent', {
+                type: 'keyUp', key: key,
+                windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode
+            });
+            await sleep(150);
+        }
+
+        await focusKey('set-Equalizer');
+        await press('Enter', 13);
+        await waitFor("Eq.config().enabled === true", 'equalizer on');
+        ok('equalizer toggles on');
+
+        await focusKey('set-eq-add');
+        await press('Enter', 13);
+        await waitFor("Eq.config().bands.length === 1", 'one band');
+        var bandRows = await evaluate(
+            "Array.prototype.map.call(document.querySelectorAll('[data-key^=\"set-eq-1-\"]')," +
+            " function (n) { return n.getAttribute('data-key').replace('set-eq-1-', ''); }).join(', ')"
+        );
+        ok('band added', bandRows);
+
+        var gainBefore = await evaluate("Eq.config().bands[0].gain");
+        await focusKey('set-eq-1-gain');
+        await press('ArrowRight', 39);
+        var gainAfter = await evaluate(
+            "(function () { return { gain: Eq.config().bands[0].gain," +
+            " label: document.querySelector('[data-key=\"set-eq-1-gain\"] .pill').textContent }; })()"
+        );
+        if (gainAfter.gain === gainBefore) throw new Error('gain did not step');
+        ok('LEFT/RIGHT steps the gain', gainBefore + ' dB -> ' + gainAfter.gain + ' dB (' + gainAfter.label.trim() + ')');
+
+        var freqBefore = await evaluate("Eq.config().bands[0].freq");
+        await focusKey('set-eq-1-freq');
+        await press('ArrowLeft', 37);
+        var freqAfter = await evaluate("Eq.config().bands[0].freq");
+        if (!(freqAfter < freqBefore)) throw new Error('frequency did not step down');
+        ok('LEFT/RIGHT steps the frequency', freqBefore + ' Hz -> ' + freqAfter + ' Hz');
+
+        await focusKey('set-eq-1-type');
+        await press('Enter', 13);
+        await waitFor("Eq.config().bands[0].type !== 'peaking'", 'type change');
+        var typeNow = await evaluate("Eq.config().bands[0].type");
+        var typeRows = await evaluate(
+            "!!document.querySelector('[data-key=\"set-eq-1-type\"]') &&" +
+            " document.querySelector('[data-key=\"set-eq-1-type\"] .pill').textContent"
+        );
+        ok('band type cycles', typeNow + ' (' + typeRows + ')');
+
+        await focusKey('set-eq-preamp');
+        await press('ArrowRight', 39);
+        var preamp = await evaluate("Eq.config().preamp");
+        if (!(preamp > 0)) throw new Error('preamp did not step');
+        ok('preamp steps', preamp + ' dB');
+
+        var presetBefore = await evaluate(
+            "(document.querySelector('[data-key=\"set-eq-preset\"] .pill') || {}).textContent");
+        if (presetBefore !== 'Custom') throw new Error('edited bands should read Custom, got ' + presetBefore);
+        await focusKey('set-eq-preset');
+        await press('Enter', 13);
+        await waitFor("Eq.presetOf(Eq.config()) === 'flat'", 'flat preset');
+        var flatText = await evaluate("document.querySelector('[data-key=\"set-eq-preset\"] .pill').textContent");
+        if (flatText !== 'Flat') throw new Error('flat label: ' + flatText);
+        await press('Enter', 13);
+        await waitFor("Eq.presetOf(Eq.config()) === 'bass'", 'bass preset');
+        var presetAfter = await evaluate(
+            "({ label: document.querySelector('[data-key=\"set-eq-preset\"] .pill').textContent," +
+            " bands: Eq.config().bands.length, preamp: Eq.config().preamp })");
+        if (presetAfter.bands !== 2 || presetAfter.preamp !== -6) {
+            throw new Error('bass preset wrong: ' + JSON.stringify(presetAfter));
+        }
+        ok('presets replace the bands and read back', 'Flat -> ' + presetAfter.label +
+            ' (' + presetAfter.bands + ' bands, preamp ' + presetAfter.preamp + ' dB)');
+
+        var graph = await evaluate(
+            "new Promise(function (resolve) {" +
+            "  var v = document.createElement('video');" +
+            "  document.body.appendChild(v);" +
+            "  var before = Eq.isCaptured(v);" +
+            "  Eq.prepare(v);" +
+            "  var captured = Eq.isCaptured(v);" +
+            "  Eq.release();" +
+            "  var released = Eq.isCaptured(v);" +
+            "  v.remove();" +
+            "  resolve({ before: before, captured: captured, released: released });" +
+            "})"
+        );
+        if (!graph || graph.before || !graph.captured || graph.released) {
+            throw new Error('audio graph: ' + JSON.stringify(graph));
+        }
+        ok('Web Audio graph captures a video element', 'captured then released');
+
+        var stored = await evaluate(
+            "(function () { var c = Eq.config(); return 'enabled=' + c.enabled + ' preamp=' + c.preamp +" +
+            " ' bands=' + c.bands.length + ' first=' + c.bands[0].type + ' preset=' + Eq.presetOf(c); })()"
+        );
+        ok('equalizer settings persisted', stored);
+
+        var engineLabel = await evaluate(
+            "(function () { var n = document.querySelector('[data-key=\"set-Playback engine\"]');" +
+            " return n ? n.querySelector('.pill').textContent : '(missing)'; })()");
+        ok('settings shows the engine choice', engineLabel);
+        await focusKey('set-Playback engine');
+        await press('Enter', 13);
+        var enginePick = await evaluate(
+            "({ pref: Store.pref('engine', 'auto'), mode: Player.mode," +
+            " label: document.querySelector('[data-key=\"set-Playback engine\"] .pill').textContent })");
+        if (enginePick.pref !== 'html5' || !/HTML5/.test(enginePick.label)) {
+            throw new Error('engine pick: ' + JSON.stringify(enginePick));
+        }
+        ok('choosing HTML5 sticks and drives the player',
+            enginePick.pref + ' / mode=' + enginePick.mode + ' / ' + enginePick.label);
+        await press('Enter', 13);
+        ok('engine row cycles back to Auto', await evaluate("Store.pref('engine', 'auto')"));
+
+
         await sleep(400);
         if (errors.length) throw new Error('Browser errors:\n  - ' + errors.join('\n  - '));
         if (wsOk !== 'open') throw new Error('websocket did not open: ' + wsOk);

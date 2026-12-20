@@ -29,6 +29,43 @@
         { value: 'notch', label: 'Notch', gain: false, q: true }
     ];
 
+    /* Named starting points. Each is just preamp + bands, so applying one is
+       identical to building it by hand, and any edit afterwards makes the
+       configuration Custom. */
+    var PRESETS = [
+        { id: 'flat', label: 'Flat', preamp: 0, bands: [] },
+        {
+            id: 'bass', label: 'Bass boost', preamp: -6,
+            bands: [
+                { type: 'lowshelf', freq: 100, gain: 6, q: 1 },
+                { type: 'peaking', freq: 180, gain: 3, q: 1 }
+            ]
+        },
+        {
+            id: 'voice', label: 'Voice', preamp: -3,
+            bands: [
+                { type: 'highpass', freq: 80, gain: 0, q: 0.7 },
+                { type: 'peaking', freq: 2500, gain: 4, q: 1.2 },
+                { type: 'highshelf', freq: 8000, gain: 2, q: 1 }
+            ]
+        },
+        {
+            id: 'clarity', label: 'Clarity', preamp: -2,
+            bands: [
+                { type: 'peaking', freq: 3000, gain: 2, q: 1 },
+                { type: 'highshelf', freq: 6000, gain: 3, q: 1 }
+            ]
+        },
+        {
+            id: 'night', label: 'Night', preamp: -6,
+            bands: [
+                { type: 'lowshelf', freq: 120, gain: -6, q: 1 },
+                { type: 'peaking', freq: 2000, gain: 4, q: 0.8 },
+                { type: 'highshelf', freq: 8000, gain: -2, q: 1 }
+            ]
+        }
+    ];
+
     function typeInfo(value) {
         for (var i = 0; i < TYPES.length; i++) if (TYPES[i].value === value) return TYPES[i];
         return TYPES[0];
@@ -60,7 +97,7 @@
         var stored = global.Store ? global.Store.pref('eq', null) : null;
         if (!stored || typeof stored !== 'object') stored = {};
         var bands = [];
-        var list = stored.bands instanceof Array ? stored.bands : [];
+        var list = Array.isArray(stored.bands) ? stored.bands : [];
         for (var i = 0; i < list.length; i++) bands.push(cleanBand(list[i]));
         return {
             enabled: stored.enabled === true,
@@ -109,6 +146,42 @@
     function reset() {
         var c = config();
         save({ enabled: c.enabled, preamp: 0, bands: [] });
+    }
+
+    function presetById(id) {
+        for (var i = 0; i < PRESETS.length; i++) if (PRESETS[i].id === id) return PRESETS[i];
+        return null;
+    }
+
+    function sameBand(a, b) {
+        return a.type === b.type && a.freq === b.freq &&
+            a.gain === b.gain && a.q === b.q;
+    }
+
+    /* The preset this exact configuration matches, or 'custom'. */
+    function presetOf(cfg) {
+        var c = cfg || config();
+        for (var i = 0; i < PRESETS.length; i++) {
+            var p = PRESETS[i];
+            if (c.preamp !== p.preamp || c.bands.length !== p.bands.length) continue;
+            var match = true;
+            for (var j = 0; j < p.bands.length; j++) {
+                if (!sameBand(c.bands[j], cleanBand(p.bands[j]))) { match = false; break; }
+            }
+            if (match) return p.id;
+        }
+        return 'custom';
+    }
+
+    /* Replaces the bands and preamp with a preset's; on/off is untouched. */
+    function applyPreset(id) {
+        var p = presetById(id);
+        if (!p) return null;
+        var c = config();
+        var bands = [];
+        for (var i = 0; i < p.bands.length; i++) bands.push(cleanBand(p.bands[i]));
+        save({ enabled: c.enabled, preamp: p.preamp, bands: bands });
+        return p;
     }
 
     /* --------------------------------------------------------------- steps */
@@ -295,7 +368,11 @@
     global.Eq = {
         TYPES: TYPES,
         LIMITS: LIMITS,
+        PRESETS: PRESETS,
         typeInfo: typeInfo,
+        presetById: presetById,
+        presetOf: presetOf,
+        applyPreset: applyPreset,
         config: config,
         setEnabled: setEnabled,
         setPreamp: setPreamp,
@@ -306,6 +383,7 @@
         stepFreq: stepFreq,
         stepGain: stepGain,
         stepQ: stepQ,
+        nodeQ: nodeQ,
         hzLabel: hzLabel,
         dbLabel: dbLabel,
         qLabel: qLabel,

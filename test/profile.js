@@ -165,6 +165,30 @@ test('1080p stays the default: uhd off or absent changes nothing', function () {
     });
 });
 
+test('the HTML5 engine drops the TV-only opt-ins and keeps the baseline', function () {
+    var p = Api.deviceProfile(false, 0, { html5: true, hevc: true, uhd: true, flac: true });
+    ['mp4', 'mkv', 'ts'].forEach(function (c) {
+        assert.strictEqual(/hevc|h265/.test(direct(p, c).VideoCodec), false, c + ' must not claim hevc');
+        assert.strictEqual(codecs(direct(p, c).AudioCodec).indexOf('flac'), -1, c + ' must not claim flac');
+        assert.ok(codecs(direct(p, c).VideoCodec).indexOf('h264') !== -1, c + ' keeps h264');
+    });
+    assert.strictEqual(p.CodecProfiles.some(function (c) { return /hevc/.test(c.Codec); }), false);
+    p.CodecProfiles.filter(function (c) { return c.Type === 'Video'; }).forEach(function (rule) {
+        rule.Conditions.forEach(function (c) {
+            if (c.Property === 'Width') assert.strictEqual(c.Value, '1920');
+            if (c.Property === 'Height') assert.strictEqual(c.Value, '1080');
+            if (c.Property === 'VideoLevel') assert.strictEqual(c.Value, '41');
+        });
+    });
+});
+
+test('HTML5 does not change AVPlay or the default profile', function () {
+    var tav = Api.deviceProfile(false, 0, { hevc: true, uhd: true, flac: true });
+    var plain = Api.deviceProfile(false, 0);
+    assert.deepStrictEqual(plain, Api.deviceProfile(false, 0, { html5: true }));
+    assert.ok(/hevc/.test(direct(tav, 'mkv').VideoCodec), 'AVPlay still opts in');
+});
+
 test('FLAC is claimed only when asked for', function () {
     var off = Api.deviceProfile(false, 0);
     var on = Api.deviceProfile(false, 0, { flac: true });

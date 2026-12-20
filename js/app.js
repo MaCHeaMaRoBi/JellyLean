@@ -328,6 +328,7 @@
             hevc: base.hevc,
             uhd: base.uhd,
             flac: base.flac,
+            html5: Player.mode !== 'avplay',
             subtitleIndex: result.subtitleIndex,
             audioIndex: want.Index,
             mediaSourceId: result.source.Id
@@ -378,6 +379,8 @@
         var hevc = Store.pref('allowHevc', false) === true;
         var uhd = Store.pref('maxResolution', '1080') === '4k';
         var flac = Store.pref('allowFlac', false) === true;
+        /* HTML5 <video> does not inherit the TV's AVPlay decoding claims. */
+        var html5Engine = Player.mode !== 'avplay';
 
         return Api.negotiate(item.Id, {
             startTicks: startTicks,
@@ -387,6 +390,7 @@
             hevc: hevc,
             uhd: uhd,
             flac: flac,
+            html5: html5Engine,
             subtitleIndex: opts.subtitleIndex,
             audioIndex: opts.audioIndex,
             mediaSourceId: opts.mediaSourceId
@@ -416,6 +420,7 @@
                 hevc: hevc,
                 uhd: uhd,
                 flac: flac,
+                html5: html5Engine,
                 subtitleIndex: image.Index,
                 audioIndex: opts.audioIndex,
                 mediaSourceId: result.source.Id

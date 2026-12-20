@@ -1053,6 +1053,18 @@ body.playing .toast { bottom: 360px; }
 /* While the OSD is up, the controls own the space above the progress bar. */
 body.osd-up .subtitle-layer { transform: translateY(-190px); }
 
+/* Settings > Subtitles: the text sits in an inline span so the backdrop hugs
+   each line instead of painting a full-width bar across the picture. */
+.subtitle-layer.size-small { font-size: 34px; }
+.subtitle-layer.size-large { font-size: 56px; }
+.subtitle-layer.bg-soft .subtitle-text,
+.subtitle-layer.bg-opaque .subtitle-text {
+    padding: 0.04em 0.3em;
+    border-radius: 6px;
+}
+.subtitle-layer.bg-soft .subtitle-text { background: rgba(0, 0, 0, 0.55); }
+.subtitle-layer.bg-opaque .subtitle-text { background: #000; }
+
 #osd {
     position: absolute;
     top: 0; left: 0; right: 0; bottom: 0;

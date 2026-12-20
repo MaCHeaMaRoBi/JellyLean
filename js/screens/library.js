@@ -9,6 +9,12 @@
     var PAGE = 60;
     var COLUMNS = 6;
 
+    /* Set by the A-Z screen just before BACK returns here; consumed by the
+       next render so an ordinary visit always starts at the top. */
+    var pendingJump = {};
+
+    function jumpKey(scope) { return 'k' + scope; }
+
     /* Jellyfin's SortBy vocabulary. Labels are what the viewer reads. */
     var SORTS = [
         { id: 'SortName', label: 'Name', asc: 'A to Z', desc: 'Z to A' },
@@ -88,6 +94,24 @@
             save: saveFilter
         },
 
+        alpha: {
+            request: function (scope, letter, index) {
+                pendingJump[jumpKey(scope)] = { letter: letter, index: index };
+            },
+            take: function (scope) {
+                var key = jumpKey(scope);
+                var jump = pendingJump[key] || null;
+                delete pendingJump[key];
+                return jump;
+            }
+        },
+
+        sort: {
+            remember: function (scope, sortBy, sortOrder) {
+                Store.set(sortPrefKey(scope), { sortBy: sortBy, sortOrder: sortOrder });
+            }
+        },
+
         render: function (container, params) {
             var title = params.title || 'Library';
             var parentId = params.parentId;
@@ -95,7 +119,8 @@
                parent, so it names its own scope. */
             var scope = params.scope || parentId;
             var favoritesOnly = params.favorites === true;
-            var startIndex = 0;
+            var jump = window.Screens.library.alpha.take(scope);
+            var startIndex = jump ? jump.index : 0;
             var total = 0;
             var loading = false;
             var loadToken = 0;
@@ -144,9 +169,19 @@
                 });
             } });
             filterBtn.className += ' sm';
+            var alphaBtn = UI.button({ label: 'A-Z', icon: 'alpha', key: 'lib-alpha', onClick: function () {
+                App.go('libraryAlpha', {
+                    scope: scope, title: title, parentId: parentId,
+                    favorites: favoritesOnly, recursive: params.recursive === true,
+                    includeItemTypes: params.includeItemTypes,
+                    filters: queryFilters(filter, favoritesOnly), genres: filter.genre
+                });
+            } });
+            alphaBtn.className += ' sm';
             controls.appendChild(sortBtn);
             controls.appendChild(dirBtn);
             controls.appendChild(filterBtn);
+            controls.appendChild(alphaBtn);
             head.appendChild(controls);
             shell.scroll.appendChild(head);
 
@@ -290,7 +325,7 @@
                 }
             }, true);
 
-            loadMore(false);
+            loadMore(true);
         },
 
         destroy: function () {}

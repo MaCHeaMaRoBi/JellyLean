@@ -44,18 +44,23 @@ run on any Tizen TV from 2015 onwards.
   (Jellyseerr / Overseerr, see [Connecting Seerr](#connecting-seerr)).
 - **Filter and Favorites** — every library has a **Filter** button next to Sort:
   show everything, only unwatched, only watched or only favorites, and optionally
-  narrow to one genre. The choice is remembered per library. The star tab in the
-  top bar lists everything you have favorited, across all libraries, with the
-  same Sort and Filter controls.
+  narrow to one genre. An **A-Z** button lists the initials actually present in
+  the current listing and jumps the grid there, sorted by name. Filter choices
+  are remembered per library. The star tab in the top bar lists everything you
+  have favorited, across all libraries, with the same Sort and Filter controls.
 - **Play** — Samsung AVPlay hardware decoding with an HTML5 fallback, selectable
   in Settings when one engine misbehaves, automatic transcode retry when direct
-  play fails, up-next autoplay, resume positions and watched state.
+  play fails, up-next autoplay, resume positions and watched state. Choosing
+  HTML5 on a TV also drops the HEVC/4K/FLAC direct-play opt-ins, so the server
+  converts what Chromium cannot be expected to decode.
 - **Subtitles and audio** — a per-title subtitle picker (remembered per movie and
-  per series) and an audio-track picker. Text subtitles are fetched as WebVTT and
-  drawn by the client, so they do not force a transcode; image subtitles
-  (PGS/VOBSUB) restart with a burn-in.
+  per series), an audio-track picker, and **Subtitle size** and **Subtitle
+  background** (None, Soft, Opaque) in Settings. Text subtitles are fetched as
+  WebVTT and drawn by the client, so they do not force a transcode; image
+  subtitles (PGS/VOBSUB) restart with a burn-in.
 - **Equalizer** — a parametric EQ in Settings: any number of bands, each with its
-  own type, frequency, gain and Q, plus a preamp. Web Audio can only shape the
+  own type, frequency, gain and Q, plus a preamp, with Flat, Bass boost, Voice,
+  Clarity and Night presets as starting points. Web Audio can only shape the
   HTML5 player's sound; on the TV's AVPlay path it is stored but inert, and the
   screen says so.
 - **Surround sound** — up to 5.1 (AC3 / E-AC3) is kept end to end, including when
@@ -218,12 +223,14 @@ node test/live.js         # read-only checks against a real server
 node test/syncplay.js     # SyncPlay state machine and drift correction
 node test/osd.js          # OSD fade (skipped when jsdom is not installed)
 node test/profile.js      # device profile and audio-track logic, no server needed
+node test/eq.js           # equalizer config, stepping, labels and presets
+node test/player.js       # engine choice: Auto / AVPlay / HTML5 resolution
 node scripts/check-design.js
 ```
 
 The live test signs in through the real setup screen and checks rows, images,
-segments, negotiation, subtitles and the SyncPlay socket without changing watch
-state:
+segments, negotiation, subtitles, the equalizer, the engine setting and the
+SyncPlay socket without changing watch state:
 
 ```bash
 JF_URL=http://192.168.1.20:8096 JF_USER=me JF_PASS=secret node test/live.js

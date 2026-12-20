@@ -220,21 +220,25 @@
         return Math.round(mbps * 1000000);
     }
 
-    /* `features` carries the two things the viewer can change in Settings:
+    /* `features` carries the things the viewer can change in Settings:
          surround  true (default) keeps up to 5.1 channels, false downmixes to
                    stereo AAC whenever the server has to touch the audio;
          hevc      true also claims HEVC for direct play (off by default, see
                    the note on VIDEO_DIRECT below);
          uhd       true lifts the 1920x1080 ceiling to 3840x2160 and the codec
                    levels to what a 4K panel decodes (H.264 5.1, HEVC 5.1);
-         flac      true also claims FLAC audio for direct play. */
+         flac      true also claims FLAC audio for direct play;
+         html5     true when the HTML5 engine will play this title: Chromium's
+                   <video> cannot be assumed to match the TV's hardware decoder,
+                   so the TV-only opt-ins above (HEVC, 4K, FLAC) are dropped. */
     function deviceProfile(forceTranscode, maxMbps, features) {
         var cap = bitrateCap(maxMbps);
         var opts = features || {};
+        var html5 = opts.html5 === true;
         var surround = opts.surround !== false;
-        var hevc = opts.hevc === true;
-        var uhd = opts.uhd === true;
-        var flac = opts.flac === true;
+        var hevc = !html5 && opts.hevc === true;
+        var uhd = !html5 && opts.uhd === true;
+        var flac = !html5 && opts.flac === true;
         var limit = resolutionLimit(uhd);
 
         /* Only codecs a 2017 Samsung actually decodes. Claiming more (DTS,
@@ -523,6 +527,43 @@
             });
         },
 
+        /* Just the names, sorted by the server, for the library A-Z jump. Kept
+           off the normal listing so a big library does not carry artwork and
+           overviews while the letter list is built. */
+        itemNames: function (options) {
+            var opts = options || {};
+            var all = [];
+            function page() {
+                return request('GET', '/Users/' + state.userId + '/Items', null, {
+                    ParentId: opts.parentId,
+                    Recursive: opts.recursive === false ? false : true,
+                    IncludeItemTypes: opts.includeItemTypes,
+                    SortBy: 'SortName',
+                    SortOrder: 'Ascending',
+                    StartIndex: all.length,
+                    Limit: 500,
+                    Filters: opts.filters,
+                    Genres: opts.genres,
+                    Fields: 'SortName',
+                    EnableImages: false,
+                    EnableTotalRecordCount: true
+                }).then(function (result) {
+                    var items = (result && result.Items) || [];
+                    var before = all.length;
+                    for (var i = 0; i < items.length; i++) {
+                        all.push({ Name: items[i].Name || '', SortName: items[i].SortName || '' });
+                    }
+                    var total = result && typeof result.TotalRecordCount === 'number'
+                        ? result.TotalRecordCount : all.length;
+                    /* Guard against a server that ignores StartIndex and would
+                       otherwise return the same page forever. */
+                    if (all.length < total && all.length > before) return page();
+                    return all;
+                });
+            }
+            return page();
+        },
+
         /* The genre names in use under one parent (a library), or among the
            viewer's favorites. Names only, so the request stays small. */
         genres: function (options) {
@@ -626,7 +667,8 @@
                     surround: opts.surround,
                     hevc: opts.hevc,
                     uhd: opts.uhd,
-                    flac: opts.flac
+                    flac: opts.flac,
+                    html5: opts.html5
                 })
             };
 
@@ -660,6 +702,12 @@
                 ? -1 : opts.subtitleIndex;
             var audioIndex = (opts.audioIndex === undefined || opts.audioIndex === null)
                 ? -1 : opts.audioIndex;
+            /* The HTML5 engine gets the conservative profile: no HEVC/UHD/FLAC
+               opt-ins, so the server transcodes what Chromium cannot decode. */
+            var html5 = opts.html5 === true;
+            var hevc = !html5 && opts.hevc === true;
+            var uhd = !html5 && opts.uhd === true;
+            var flac = !html5 && opts.flac === true;
 
             function request() {
                 return Api.playbackInfo(itemId, {
@@ -667,9 +715,10 @@
                     forceTranscode: forceTranscode,
                     maxBitrate: opts.maxBitrate,
                     surround: opts.surround,
-                    hevc: opts.hevc,
-                    uhd: opts.uhd,
-                    flac: opts.flac,
+                    hevc: hevc,
+                    uhd: uhd,
+                    flac: flac,
+                    html5: html5,
                     mediaSourceId: opts.mediaSourceId,
                     subtitleIndex: subtitleIndex,
                     audioIndex: audioIndex
@@ -702,7 +751,7 @@
                        its SubtitleStreamIndex/SubtitleMethod=Encode pair. */
                     streamUrl = Api.absoluteUrl(Api.limitResolution(subtitleIndex >= 0
                         ? source.TranscodingUrl
-                        : Api.stripSubtitleParams(source.TranscodingUrl), opts.uhd === true));
+                        : Api.stripSubtitleParams(source.TranscodingUrl), uhd));
                 } else {
                     method = 'DirectPlay';
                     streamUrl = Api.streamUrl(itemId, source.Id, playSessionId);

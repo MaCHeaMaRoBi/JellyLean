@@ -20,7 +20,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # actions/setup-node v7.1.0
+      # actions/setup-node v7.2.0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: lts/*
@@ -43,6 +43,8 @@ jobs:
         run: npm install --no-save --no-audit --no-fund jsdom
 
       - run: node test/profile.js
+      - run: node test/eq.js
+      - run: node test/player.js
       - run: node test/syncplay.js
       - run: node scripts/check-design.js
       - run: node test/osd.js
@@ -64,8 +66,14 @@ jobs:
       # /Videos request 404s and the smoke test fails on console errors.
       - name: Install ffmpeg
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          # The runner image sometimes carries a packages.microsoft.com source
+          # that starts returning 403; drop it so apt can update, then only
+          # install if ffmpeg is not already on the image.
+          if ! command -v ffmpeg >/dev/null; then
+            sudo find /etc/apt/sources.list.d -maxdepth 1 -iname '*microsoft*' -delete 2>/dev/null || true
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          fi
           ffmpeg -version | head -1
 
       - run: node test/smoke.js
