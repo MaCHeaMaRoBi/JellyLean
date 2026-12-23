@@ -45,6 +45,7 @@ jobs:
       - run: node test/profile.js
       - run: node test/eq.js
       - run: node test/player.js
+      - run: node test/api-timeout.js
       - run: node test/syncplay.js
       - run: node scripts/check-design.js
       - run: node test/osd.js
