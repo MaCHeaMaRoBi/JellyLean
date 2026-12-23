@@ -22,6 +22,9 @@ graphify-out/
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
 
+# Local scratch and builds: kept across reboots instead of /tmp
+.work/
+
 # Local secrets — never commit
 *.env
 
