@@ -948,6 +948,10 @@ async function main() {
         check('a SyncPlay load switches to the requested item', true);
         await capture('06b-group-load');
 
+        /* #app is empty while the player is up, which is not a failed start. */
+        await evaluate("window.__bootLog('smoke: late check'); window.dispatchEvent(new ErrorEvent('error', { message: 'late' })); true");
+        check('the startup panel never covers a playing video', await evaluate("!document.getElementById('bootError')"));
+
         /* ------------------------------------------------ up next overlay */
 
         /* Ending an episode must offer the next one; the mock's /Shows/NextUp
@@ -1480,7 +1484,7 @@ async function main() {
 
         /* A real failure before the first screen paints must still be reported,
            and must come down once the UI arrives. */
-        await evaluate("document.getElementById('app').innerHTML='';" +
+        await evaluate("window.__uiPainted = false; document.getElementById('app').innerHTML='';" +
             " window.__bootLog('smoke: simulated failure'); true");
         check('a failure before the first paint still shows the panel',
             (await evaluate("!!document.getElementById('bootError')")) === true);
@@ -1490,7 +1494,7 @@ async function main() {
             (await evaluate("!document.getElementById('bootError')")) === true);
 
         /* A missing file goes through the real error handler, not __bootLog. */
-        await evaluate("document.getElementById('app').innerHTML='';" +
+        await evaluate("window.__uiPainted = false; document.getElementById('app').innerHTML='';" +
             " var s = document.createElement('script'); s.src = '/js/does-not-exist.js';" +
             " document.head.appendChild(s); true");
         await sleep(300);

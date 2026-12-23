@@ -27,9 +27,9 @@
         box.textContent = 'JellyLean could not start\n\n' + lines.slice(0, 6).join('\n');
     }
     window.__bootLog = function (text) {
-        /* Signing in can take a while; once the UI is up nothing here is true. */
-        var app = document.getElementById('app');
-        if (app && app.firstChild) return;
+        /* Signing in can take a while; once the UI has been up nothing here is
+           true. #app alone cannot tell: it is empty again during playback. */
+        if (window.__uiPainted) return;
         lines.push(text);
         show();
     };
@@ -38,6 +38,7 @@
        check at the bottom of this script. Watching #app covers every screen the
        router draws, so no screen has to remember to call this. */
     function clear() {
+        window.__uiPainted = true;
         var box = document.getElementById('bootError');
         if (box && box.parentNode) box.parentNode.removeChild(box);
         lines.length = 0;
@@ -54,8 +55,7 @@
        the UI is up, one missing poster must not cover it with this panel — and
        an image URL carries the access token, so it is never drawn. */
     window.addEventListener('error', function (e) {
-        var app = document.getElementById('app');
-        if (app && app.firstChild) return;
+        if (window.__uiPainted) return;
         var src = e.target && e.target.src ? 'failed to load ' + String(e.target.src).split('?')[0] :
             (e.message + ' (' + String(e.filename || '').split('/').pop() + ':' + e.lineno + ')');
         window.__bootLog(src);
