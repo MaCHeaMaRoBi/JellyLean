@@ -58,6 +58,11 @@ run on any Tizen TV from 2015 onwards.
   background** (None, Soft, Opaque) in Settings. Text subtitles are fetched as
   WebVTT and drawn by the client, so they do not force a transcode; image
   subtitles (PGS/VOBSUB) restart with a burn-in.
+- **Quality in the player** — a button between Subtitles and Info opens one list
+  with **Picture** (Original, or Fill which stretches the film over the whole
+  screen and applies at once) and **Bitrate** (the same caps as Settings →
+  Maximum bitrate, restarting at the same position). Defaults stay original and
+  uncapped.
 - **Equalizer** — a parametric EQ in Settings: any number of bands, each with its
   own type, frequency, gain and Q, plus a preamp, with Flat, Bass boost, Voice,
   Clarity and Night presets as starting points. Web Audio can only shape the
@@ -73,7 +78,8 @@ run on any Tizen TV from 2015 onwards.
 - **Remote-first UI** — four-way spatial navigation, an OSD control row, a playback
   info panel and inline SVG icons. No pointer required.
 - **Opt-in bitrate cap** — uncapped and pinned to 1080p by default; cap it to
-  2–40 Mbps in Settings if the TV or network struggles with high-bitrate remuxes.
+  2–40 Mbps in Settings, or mid-film from the player's Quality button, if the TV
+  or network struggles with high-bitrate remuxes.
 - **Opt-in 4K** — **Maximum resolution → 4K** lets a 4K TV direct play UHD files
   and keeps transcodes at 3840x2160. 1080p stays the default.
 - **Small and static** — no runtime dependencies, no framework, no build step.
@@ -273,10 +279,10 @@ stream is being transcoded.
 | Key | Outside playback | During playback |
 | --- | --- | --- |
 | Arrows | Move focus | Seek ±10s (←/→), focus Skip/controls (↑), leave focus (↓) |
-| ←/→ while a control is focused | — | Move between rewind / play / forward / info |
+| ←/→ while a control is focused | — | Move between rewind / play / forward / audio / subtitles / quality / info |
 | OK | Activate focused item | Play/pause, or activate the focused control |
 | INFO | — | Toggle the playback info panel |
-| BACK | Previous screen | Close the info panel if open, otherwise stop and go back |
+| BACK | Previous screen | Close an open picker or the info panel, otherwise stop and go back |
 | EXIT | Exit the app | Stop and exit |
 | Play/Pause | — | Toggle playback |
 | Stop | — | Stop and go back |

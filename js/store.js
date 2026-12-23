@@ -12,7 +12,19 @@
        speakers it has, the codecs it claims. Switching user must not change
        what the device tells the server, so they stay device-wide. */
     var DEVICE_PREFS = { maxBitrate: 1, audioOutput: 1, allowHevc: 1, maxResolution: 1, allowFlac: 1, eq: 1, engine: 1,
-        subtitleSize: 1, subtitleBg: 1 };
+        subtitleSize: 1, subtitleBg: 1, pictureMode: 1 };
+
+    /* Settings → Maximum bitrate and the player's quality panel share one list,
+       so the choices and labels cannot drift apart. */
+    var BITRATE_CHOICES = [
+        { value: 0, label: 'No limit' },
+        { value: 40, label: '40 Mbps' },
+        { value: 20, label: '20 Mbps' },
+        { value: 12, label: '12 Mbps' },
+        { value: 8, label: '8 Mbps' },
+        { value: 4, label: '4 Mbps' },
+        { value: 2, label: '2 Mbps' }
+    ];
 
     var data = load();
     migrate();
@@ -130,6 +142,8 @@
     }
 
     var Store = {
+        BITRATE_CHOICES: BITRATE_CHOICES,
+
         get: function (key, fallback) {
             return data[key] === undefined ? fallback : data[key];
         },

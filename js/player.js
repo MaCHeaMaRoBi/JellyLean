@@ -20,6 +20,28 @@
         return hasAvplay ? 'avplay' : 'html5';
     }
 
+    /* Picture shape is a device pref: Original keeps the film inside the
+       screen; Fill stretches it over the whole panel. AVPlay owns its display
+       mode; HTML5 uses the video element's object-fit. */
+    function pictureMode() {
+        if (global.Store && global.Store.pref('pictureMode', 'original') === 'fill') return 'fill';
+        return 'original';
+    }
+
+    function paintPictureMode() {
+        var fill = pictureMode() === 'fill';
+        if (state.mode === 'avplay' && av && typeof av.setDisplayMethod === 'function') {
+            try {
+                av.setDisplayMethod(fill ? 'PLAYER_DISPLAY_MODE_FULL_SCREEN'
+                    : 'PLAYER_DISPLAY_MODE_LETTER_BOX');
+            } catch (e) { console.warn('setDisplayMethod', e); }
+        }
+        if (videoEl) {
+            if (fill) videoEl.classList.add('fill');
+            else videoEl.classList.remove('fill');
+        }
+    }
+
     var state = {
         mode: desiredMode(),
         url: '',
@@ -149,6 +171,7 @@
         if (fallback) fallback.classList.add('hidden');
 
         av.open(options.url);
+        paintPictureMode();
         av.setDisplayRect(0, 0, window.innerWidth, window.innerHeight);
 
         av.setListener({
@@ -282,6 +305,7 @@
             node = ensureVideoElement();
         }
         node.classList.remove('hidden');
+        paintPictureMode();
         /* Routes the element through the equalizer when it is on (js/eq.js).
            Must happen before src is set: it may switch the element to CORS. */
         if (global.Eq) { global.Eq.prepare(node); global.Eq.resume(); }
@@ -397,6 +421,13 @@
             try { videoEl.currentTime = target / 1000; } catch (e) { console.warn('seek', e); }
         }
         emitTime();
+    };
+
+    Player.setPictureMode = function (mode) {
+        var value = mode === 'fill' ? 'fill' : 'original';
+        if (global.Store) global.Store.setPref('pictureMode', value);
+        paintPictureMode();
+        return value;
     };
 
     Player.setSpeed = function (rate) {

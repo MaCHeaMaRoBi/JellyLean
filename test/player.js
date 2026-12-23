@@ -24,7 +24,7 @@ function test(name, fn) {
     }
 }
 
-function boot(hasAvplay, prefs) {
+function boot(hasAvplay, prefs, avplay) {
     prefs = prefs || {};
     var win = {
         Store: {
@@ -36,7 +36,7 @@ function boot(hasAvplay, prefs) {
         },
         console: console
     };
-    if (hasAvplay) win.webapis = { avplay: {} };
+    if (hasAvplay) win.webapis = { avplay: avplay || {} };
     win.window = win;
     vm.runInNewContext(CODE, win, { filename: 'js/player.js' });
     return { Player: win.Player, prefs: prefs };
@@ -156,6 +156,25 @@ test('changing the pref takes effect without reloading', function () {
     assert.strictEqual(app.Player.mode, 'html5');
     app.prefs.engine = 'avplay';
     assert.strictEqual(app.Player.mode, 'avplay');
+});
+
+test('picture Fill stretches AVPlay full screen and Original restores letterbox', function () {
+    var calls = [];
+    var app = boot(true, {}, { setDisplayMethod: function (mode) { calls.push(mode); } });
+    assert.strictEqual(app.Player.setPictureMode('fill'), 'fill');
+    assert.strictEqual(app.prefs.pictureMode, 'fill');
+    assert.deepStrictEqual(calls, ['PLAYER_DISPLAY_MODE_FULL_SCREEN']);
+    assert.strictEqual(app.Player.setPictureMode('original'), 'original');
+    assert.strictEqual(app.prefs.pictureMode, 'original');
+    assert.deepStrictEqual(calls,
+        ['PLAYER_DISPLAY_MODE_FULL_SCREEN', 'PLAYER_DISPLAY_MODE_LETTER_BOX']);
+});
+
+test('picture mode defaults to Original and tolerates firmware without setDisplayMethod', function () {
+    var app = boot(true, {});
+    assert.strictEqual(app.Player.setPictureMode('fill'), 'fill');
+    assert.strictEqual(app.Player.setPictureMode('nonsense'), 'original');
+    assert.strictEqual(app.prefs.pictureMode, 'original');
 });
 
 console.log('\n' + passed + ' passed' + (process.exitCode ? ', some FAILED' : ''));

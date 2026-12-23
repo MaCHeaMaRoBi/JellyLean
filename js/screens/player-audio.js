@@ -150,6 +150,7 @@
 
         if (current.infoOpen) host.toggleInfo();
         if (current.subtitleOpen) host.closeSubtitles(false);
+        if (current.qualityOpen) host.closeQuality(false);
 
         current.audioOpen = true;
         nodes.audioPanel.classList.remove('hidden');

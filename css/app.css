@@ -1031,6 +1031,8 @@ body.playing .toast { bottom: 360px; }
 
 #avplaySurface { z-index: 1; }
 #html5Video { z-index: 2; object-fit: contain; background: #000; }
+/* Fill stretches the film over the whole screen (Quality → Picture → Fill). */
+#html5Video.fill { object-fit: fill; }
 
 /* Direct play keeps the server from burning subtitles into the picture, so the
    active cues are drawn here instead. Above the video, below the OSD. */
@@ -1309,6 +1311,14 @@ body.osd-up .subtitle-layer { transform: translateY(-190px); }
 .sub-row:focus .sub-meta { color: #3b4859; }
 
 .panel-hint { margin-top: 12px; padding: 16px 40px 0; color: #8c99a9; font-size: 26px; }
+
+.sub-heading {
+    margin: 20px 24px 6px;
+    color: #8c99a9;
+    font-size: 24px;
+    font-weight: 700;
+}
+.sub-heading:first-child { margin-top: 4px; }
 
 /* Up Next lives outside #osd: the player is already torn down when it appears. */
 .upnext {

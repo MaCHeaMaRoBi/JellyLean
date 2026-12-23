@@ -66,6 +66,10 @@
         filter: '<path d="M4 6h16l-6 7.2V19l-4-2v-3.8z"/>',
         /* A and Z: the alphabetical jump control. */
         alpha: '<path d="M3.5 17l4-10 4 10"/><path d="M5.2 13.5h4.6"/><path d="M14 7h5.5l-5.5 10H20"/>',
+        /* Quality: three sliders for picture shape and bitrate cap. */
+        quality: '<path d="M4 6.5h5.5"/><circle cx="11.5" cy="6.5" r="2"/><path d="M13.5 6.5H20"/>' +
+            '<path d="M4 12h8.5"/><circle cx="14.5" cy="12" r="2"/><path d="M16.5 12H20"/>' +
+            '<path d="M4 17.5h2.5"/><circle cx="8.5" cy="17.5" r="2"/><path d="M10.5 17.5H20"/>',
         film: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M8 4.5v15M16 4.5v15M3.5 9.5H8M3.5 14.5H8M16 9.5h4.5M16 14.5h4.5"/>',
         music: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
         folder: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',

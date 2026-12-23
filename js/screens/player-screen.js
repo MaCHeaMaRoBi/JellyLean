@@ -149,6 +149,7 @@
         { id: 'forward', icon: 'forward', label: 'Forward 10 seconds', run: function () { seekBy(SEEK_STEP_MS); } },
         { id: 'audio', icon: 'audio', label: 'Audio track', run: PlayerAudio.toggle },
         { id: 'subtitles', icon: 'captions', label: 'Subtitles', run: toggleSubtitles },
+        { id: 'quality', icon: 'quality', label: 'Quality', run: toggleQuality },
         { id: 'info', icon: 'info', label: 'Playback information', run: toggleInfo }
     ];
 
@@ -172,6 +173,7 @@
                 }
                 if (spec.id === 'subtitles') els.subtitleBtn = btn;
                 if (spec.id === 'audio') els.audioBtn = btn;
+                if (spec.id === 'quality') els.qualityBtn = btn;
 
                 btn.onclick = function (event) {
                     if (event && event.preventDefault) event.preventDefault();
@@ -434,6 +436,7 @@
 
         if (!session.infoOpen && session.audioOpen) PlayerAudio.close(false);
         if (!session.infoOpen && session.subtitleOpen) closeSubtitles(false);
+        if (!session.infoOpen && session.qualityOpen) closeQuality(false);
 
         session.infoOpen = !session.infoOpen;
         els.infoPanel.classList[session.infoOpen ? 'remove' : 'add']('hidden');
@@ -1049,6 +1052,7 @@
         if (!session || !els.subtitlePanel) return;
 
         if (session.infoOpen) toggleInfo();
+        if (session.qualityOpen) closeQuality(false);
 
         session.subtitleOpen = true;
         els.subtitlePanel.classList.remove('hidden');
@@ -1135,6 +1139,178 @@
         closeSubtitles(true);
         loadTextSubtitle(current, stream || null);
         U.toast(stream ? 'Subtitles: ' + subtitleLabel(stream) : 'Subtitles off');
+    }
+
+    /* ------------------------------------------------------- quality picker */
+
+    /* One list for the two things a viewer adjusts mid-film: the picture
+       shape (applies at once) and the bitrate cap (same choices as Settings,
+       restarts at the same position). */
+
+    function addQualityRow(key, label, active, onChoose) {
+        var row = U.el('div', 'sub-row');
+        row.setAttribute('data-focusable', '');
+        row.setAttribute('data-quality', key);
+        row.setAttribute('role', 'option');
+        row.setAttribute('aria-selected', active ? 'true' : 'false');
+        row.tabIndex = -1;
+
+        var check = U.el('span', 'sub-check');
+        if (active) check.appendChild(global.Icons.el('check', 26));
+        row.appendChild(check);
+
+        var main = U.el('span', 'sub-main');
+        main.appendChild(U.el('span', 'sub-name', label));
+        row.appendChild(main);
+
+        if (active) row.classList.add('selected');
+        row.setAttribute('aria-label', label + (active ? ', selected' : ''));
+        row.onclick = function (event) {
+            if (event && event.preventDefault) event.preventDefault();
+            onChoose();
+        };
+        els.qualityList.appendChild(row);
+        return row;
+    }
+
+    function buildQualityList() {
+        if (!session || !els.qualityList) return;
+
+        U.clear(els.qualityList);
+        session.qualityRows = [];
+
+        var fill = Store.pref('pictureMode', 'original') === 'fill';
+        els.qualityList.appendChild(U.el('div', 'sub-heading', 'Picture'));
+        session.qualityRows.push(addQualityRow('picture-original', 'Original', !fill,
+            function () { choosePicture('original'); }));
+        session.qualityRows.push(addQualityRow('picture-fill', 'Fill', fill,
+            function () { choosePicture('fill'); }));
+
+        var cap = Number(Store.pref('maxBitrate', 0));
+        els.qualityList.appendChild(U.el('div', 'sub-heading', 'Bitrate'));
+        for (var i = 0; i < Store.BITRATE_CHOICES.length; i++) {
+            (function (choice) {
+                session.qualityRows.push(addQualityRow('bitrate-' + choice.value,
+                    choice.label, choice.value === cap, function () { chooseBitrate(choice.value); }));
+            })(Store.BITRATE_CHOICES[i]);
+        }
+    }
+
+    function qualityFocusIndex() {
+        if (!session || !session.qualityRows) return -1;
+        var active = document.activeElement;
+        for (var i = 0; i < session.qualityRows.length; i++) {
+            if (session.qualityRows[i] === active) return i;
+        }
+        return -1;
+    }
+
+    function ensureQualityVisible(row) {
+        if (!els || !els.qualityList || !row) return;
+
+        var listBox = els.qualityList.getBoundingClientRect();
+        var rowBox = row.getBoundingClientRect();
+
+        if (rowBox.top < listBox.top) {
+            els.qualityList.scrollTop -= (listBox.top - rowBox.top) + 8;
+        } else if (rowBox.bottom > listBox.bottom) {
+            els.qualityList.scrollTop += (rowBox.bottom - listBox.bottom) + 8;
+        }
+    }
+
+    function focusQualityRow(index) {
+        if (!session || !session.qualityRows || !session.qualityRows.length) return;
+        var next = U.clamp(index, 0, session.qualityRows.length - 1);
+        session.qualityRows[next].focus();
+        ensureQualityVisible(session.qualityRows[next]);
+    }
+
+    function moveQualityFocus(delta) {
+        var index = qualityFocusIndex();
+        if (index < 0) index = 0;
+        focusQualityRow(index + delta);
+    }
+
+    function openQuality() {
+        if (!session || !els.qualityPanel) return;
+
+        if (session.infoOpen) toggleInfo();
+        if (session.audioOpen) PlayerAudio.close(false);
+        if (session.subtitleOpen) closeSubtitles(false);
+
+        session.qualityOpen = true;
+        els.qualityPanel.classList.remove('hidden');
+        buildQualityList();
+        showOsd();
+
+        var active = -1;
+        for (var i = 0; i < session.qualityRows.length; i++) {
+            if (session.qualityRows[i].classList.contains('selected')) { active = i; break; }
+        }
+        focusQualityRow(active < 0 ? 0 : active);
+    }
+
+    function closeQuality(restoreFocus) {
+        if (!session || !session.qualityOpen) return false;
+
+        session.qualityOpen = false;
+        if (els && els.qualityPanel) els.qualityPanel.classList.add('hidden');
+
+        if (restoreFocus !== false && els && els.qualityBtn) els.qualityBtn.focus();
+        showOsd();
+        return true;
+    }
+
+    function toggleQuality() {
+        if (!session) return;
+        if (session.qualityOpen) closeQuality(true);
+        else openQuality();
+    }
+
+    function choosePicture(value) {
+        if (!session) return;
+        var next = value === 'fill' ? 'fill' : 'original';
+        var current = Store.pref('pictureMode', 'original') === 'fill' ? 'fill' : 'original';
+        if (next === current) { closeQuality(true); return; }
+
+        Player.setPictureMode(next);
+        closeQuality(true);
+        U.toast('Picture: ' + (next === 'fill' ? 'Fill' : 'Original'));
+    }
+
+    function restartWithBitrate(mbps) {
+        if (!session) return;
+
+        var current = session;
+        var item = current.item;
+        var position = Player.getPosition();
+        var sourceId = current.source ? current.source.Id : '';
+        var burned = current.burnedSubtitleIndex >= 0 ? current.burnedSubtitleIndex : undefined;
+
+        current.stopping = true;
+        teardown();
+
+        U.toast(mbps > 0 ? 'Bitrate cap ' + mbps + ' Mbps \u2014 restarting\u2026'
+            : 'Bitrate cap removed \u2014 restarting\u2026');
+
+        App.playItem(item, {
+            startMs: position,
+            audioIndex: current.audioStream ? current.audioStream.Index : undefined,
+            subtitleIndex: burned,
+            mediaSourceId: sourceId,
+            fromGroup: SyncPlay.isEnabled()
+        }).catch(function () { /* App.playItem already reports it */ });
+    }
+
+    function chooseBitrate(value) {
+        if (!session) return;
+        if (Number(Store.pref('maxBitrate', 0)) === Number(value)) {
+            closeQuality(true);
+            return;
+        }
+        Store.setPref('maxBitrate', value);
+        closeQuality(false);
+        restartWithBitrate(value);
     }
 
     /* --------------------------------------------------------- audio picker */
@@ -1287,7 +1463,9 @@
             event.preventDefault();
             event.stopPropagation();
             /* BACK closes the pickers, then the info panel, then playback. */
-            if (!PlayerAudio.close(true) && !closeSubtitles(true) && !closeInfo()) finish(true);
+            if (!PlayerAudio.close(true) && !closeSubtitles(true) && !closeQuality(true) && !closeInfo()) {
+                finish(true);
+            }
             return;
         }
 
@@ -1322,6 +1500,17 @@
             else if (code === KEY.ENTER) {
                 var subtitleRow = session.subtitleRows[subtitleFocusIndex()];
                 if (subtitleRow) subtitleRow.click();
+            }
+            showOsd();
+            return;
+        }
+
+        if (session.qualityOpen) {
+            if (code === KEY.UP) moveQualityFocus(-1);
+            else if (code === KEY.DOWN) moveQualityFocus(1);
+            else if (code === KEY.ENTER) {
+                var qualityRow = session.qualityRows[qualityFocusIndex()];
+                if (qualityRow) qualityRow.click();
             }
             showOsd();
             return;
@@ -1413,6 +1602,7 @@
         if (els && els.infoPanel) els.infoPanel.classList.add('hidden');
         if (els && els.subtitlePanel) els.subtitlePanel.classList.add('hidden');
         if (els && els.audioPanel) els.audioPanel.classList.add('hidden');
+        if (els && els.qualityPanel) els.qualityPanel.classList.add('hidden');
 
         setOsdUp(false);
 
@@ -1511,6 +1701,7 @@
         showOsd: showOsd,
         toggleInfo: toggleInfo,
         closeSubtitles: closeSubtitles,
+        closeQuality: closeQuality,
         choose: chooseAudio
     });
 
@@ -1547,6 +1738,9 @@
                 audioPanel: U.$('#audioPanel'),
                 audioList: U.$('#audioList'),
                 audioBtn: null,
+                qualityPanel: U.$('#qualityPanel'),
+                qualityList: U.$('#qualityList'),
+                qualityBtn: null,
                 skipLabel: null,
                 playGlyph: null,
                 subtitleLayer: U.$('#subtitleLayer')
@@ -1589,6 +1783,8 @@
                 subtitleRows: [],
                 audioOpen: false,
                 audioRows: [],
+                qualityOpen: false,
+                qualityRows: [],
                 burnedSubtitleIndex: (params.subtitleIndex !== undefined &&
                     params.subtitleIndex !== null && params.subtitleIndex >= 0)
                     ? params.subtitleIndex : -1,
@@ -1610,6 +1806,7 @@
             els.infoPanel.classList.add('hidden');
             if (els.subtitlePanel) els.subtitlePanel.classList.add('hidden');
             if (els.audioPanel) els.audioPanel.classList.add('hidden');
+            if (els.qualityPanel) els.qualityPanel.classList.add('hidden');
             buildControls();
 
             paintTitle(item);

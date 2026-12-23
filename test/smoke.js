@@ -736,7 +736,7 @@ async function main() {
         var controls = await evaluate(
             "document.querySelectorAll('#osdButtons .osd-btn').length + '|' +" +
             "document.querySelectorAll('#osdButtons .osd-btn svg.icon').length");
-        check('osd has six icon controls', controls === '6|6', controls);
+        check('osd has seven icon controls', controls === '7|7', controls);
 
         /* Move just past the mock intro (2-6s) so UP lands on the control row,
            not Skip. Stay inside the 20s sample: seeking beyond the end would
@@ -754,6 +754,8 @@ async function main() {
         await waitFor("document.activeElement.classList.contains('osd-btn-audio')", 'audio control focused');
         await press('ArrowRight', 39);
         await waitFor("document.activeElement.classList.contains('osd-btn-subtitles')", 'subtitle control focused');
+        await press('ArrowRight', 39);
+        await waitFor("document.activeElement.classList.contains('osd-btn-quality')", 'quality control focused');
         await press('ArrowRight', 39);
         await waitFor("document.activeElement.classList.contains('osd-btn-info')", 'info focused');
         check('left/right move between controls', true);
@@ -792,6 +794,81 @@ async function main() {
         await press('Info', 457);
         await waitFor("document.querySelector('#playbackInfo').classList.contains('hidden')", 'info toggled off');
         check('the remote INFO key toggles the panel', true);
+
+        /* ------------------------------------------------ quality picker */
+
+        await press('ArrowUp', 38);
+        await waitFor("document.activeElement.classList.contains('osd-btn-play')", 'play before quality');
+        await press('ArrowRight', 39);
+        await press('ArrowRight', 39);
+        await press('ArrowRight', 39);
+        await press('ArrowRight', 39);
+        await waitFor("document.activeElement.classList.contains('osd-btn-quality')", 'quality focused');
+        await press('Enter', 13);
+        await waitFor("!document.querySelector('#qualityPanel').classList.contains('hidden')", 'quality panel open');
+        check('quality picker opens from the control row', true);
+
+        var qualityShape = await evaluate(
+            "(function () { var rows = document.querySelectorAll('#qualityList .sub-row');" +
+            " var headings = document.querySelectorAll('#qualityList .sub-heading');" +
+            " return { rows: rows.length," +
+            " headings: Array.prototype.map.call(headings, function (h) { return h.textContent; }).join('|')," +
+            " names: Array.prototype.map.call(rows, function (r) { return r.querySelector('.sub-name').textContent; }).join('|')," +
+            " selected: Array.prototype.map.call(document.querySelectorAll('#qualityList .sub-row.selected .sub-name')," +
+            "   function (n) { return n.textContent; }).join('|')," +
+            " focused: (document.activeElement.querySelector('.sub-name') || {}).textContent || '' }; })()");
+        check('quality list has Picture and Bitrate sections with the settings cap choices',
+            qualityShape.headings === 'Picture|Bitrate' &&
+            qualityShape.rows === 9 &&
+            qualityShape.names === 'Original|Fill|No limit|40 Mbps|20 Mbps|12 Mbps|8 Mbps|4 Mbps|2 Mbps' &&
+            qualityShape.selected === 'Original|No limit' &&
+            qualityShape.focused === 'Original', JSON.stringify(qualityShape));
+        await capture('06f-quality-picker');
+
+        /* Picture switches at once, without restarting the stream. */
+        var pictureStamp = await evaluate("App.lastPlayback.at");
+        await press('ArrowDown', 40);
+        await waitFor("(document.activeElement.querySelector('.sub-name') || {}).textContent === 'Fill'", 'Fill focused');
+        await press('Enter', 13);
+        await waitFor("Store.pref('pictureMode', 'original') === 'fill' &&" +
+            " document.querySelector('#html5Video').classList.contains('fill')", 'picture fill');
+        check('Fill switches the picture at once without restarting',
+            (await evaluate("getComputedStyle(document.querySelector('#html5Video')).objectFit")) === 'fill' &&
+            (await evaluate("App.lastPlayback.at")) === Number(pictureStamp || 0));
+        check('the quality panel closes on choosing Fill',
+            await evaluate("document.querySelector('#qualityPanel').classList.contains('hidden')"));
+
+        /* Reopen and restore Original. */
+        await press('Enter', 13);
+        await waitFor("!document.querySelector('#qualityPanel').classList.contains('hidden')", 'quality reopened');
+        var fillFocus = await evaluate("(document.activeElement.querySelector('.sub-name') || {}).textContent || ''");
+        check('the picker reopens on the active picture choice', fillFocus === 'Fill', fillFocus);
+        await press('ArrowUp', 38);
+        await waitFor("(document.activeElement.querySelector('.sub-name') || {}).textContent === 'Original'", 'Original focused');
+        await press('Enter', 13);
+        await waitFor("Store.pref('pictureMode', 'original') === 'original' &&" +
+            " !document.querySelector('#html5Video').classList.contains('fill')", 'original restored');
+        check('Original restores contain without a restart',
+            (await evaluate("getComputedStyle(document.querySelector('#html5Video')).objectFit")) === 'contain');
+
+        /* Bitrate restarts at the same position with the new cap. */
+        await press('Enter', 13);
+        await waitFor("!document.querySelector('#qualityPanel').classList.contains('hidden')", 'quality for bitrate');
+        await evaluate("document.querySelector('[data-quality=\"bitrate-4\"]').focus(); true");
+        var bitrateBefore = await evaluate(
+            "({ at: App.lastPlayback.at, position: Player.getPosition() })");
+        await press('Enter', 13);
+        await waitFor("Store.pref('maxBitrate', 0) === 4 && window.Player && Player.isOpen() &&" +
+            " App.lastPlayback && App.lastPlayback.at !== " + Number(bitrateBefore.at), 'bitrate restart', 30000);
+        await waitFor("Player.getPosition() > 0", 'bitrate playback resumed');
+        var bitrateAfter = await evaluate("Player.getPosition()");
+        check('choosing a bitrate cap saves it and restarts at the same place',
+            Number(bitrateAfter) >= Number(bitrateBefore.position) - 2500 &&
+            Number(bitrateAfter) <= Number(bitrateBefore.position) + 3500,
+            bitrateBefore.position + ' -> ' + bitrateAfter);
+        check('the restarted player uses the same quality control',
+            (await evaluate("document.querySelectorAll('#osdButtons .osd-btn').length")) === 7);
+        await evaluate("Store.setPref('maxBitrate', 0); true");
 
         /* ------------------------------------------------ subtitle picker */
 
