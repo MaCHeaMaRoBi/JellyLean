@@ -63,6 +63,9 @@ run on any Tizen TV from 2015 onwards.
   screen and applies at once) and **Bitrate** (the same caps as Settings →
   Maximum bitrate, restarting at the same position). Defaults stay original and
   uncapped.
+- **Next episode in the player** — a button after Forward opens the following
+  episode, also across seasons. It only appears when there is one, and not in a
+  SyncPlay group.
 - **Equalizer** — a parametric EQ in Settings: any number of bands, each with its
   own type, frequency, gain and Q, plus a preamp, with Flat, Bass boost, Voice,
   Clarity and Night presets as starting points. Web Audio can only shape the
@@ -279,7 +282,7 @@ stream is being transcoded.
 | Key | Outside playback | During playback |
 | --- | --- | --- |
 | Arrows | Move focus | Seek ±10s (←/→), focus Skip/controls (↑), leave focus (↓) |
-| ←/→ while a control is focused | — | Move between rewind / play / forward / audio / subtitles / quality / info |
+| ←/→ while a control is focused | — | Move between rewind / play / forward / next episode (series) / audio / subtitles / quality / info |
 | OK | Activate focused item | Play/pause, or activate the focused control |
 | INFO | — | Toggle the playback info panel |
 | BACK | Previous screen | Close an open picker or the info panel, otherwise stop and go back |

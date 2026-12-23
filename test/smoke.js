@@ -1029,6 +1029,28 @@ async function main() {
         await evaluate("window.__bootLog('smoke: late check'); window.dispatchEvent(new ErrorEvent('error', { message: 'late' })); true");
         check('the startup panel never covers a playing video', await evaluate("!document.getElementById('bootError')"));
 
+        /* -------------------------------------------- next episode button */
+
+        await waitFor("!!document.querySelector('.osd-btn-next')", 'next episode button');
+        check('an episode gets a Next episode button after Forward', await evaluate(
+            "document.querySelectorAll('#osdButtons .osd-btn').length === 8 &&" +
+            " document.querySelector('.osd-btn-forward').nextSibling === document.querySelector('.osd-btn-next')"));
+        await press('ArrowUp', 38);
+        if (await evaluate("document.activeElement.id === 'skipBtn'")) await press('ArrowDown', 40);
+        await waitFor("document.activeElement.classList.contains('osd-btn-play')", 'play before next');
+        await press('ArrowRight', 39);
+        await press('ArrowRight', 39);
+        await waitFor("document.activeElement.classList.contains('osd-btn-next')", 'next focused');
+        await capture('06h-next-episode');
+        await press('Enter', 13);
+        await waitFor("window.Player && Player.getItem() && Player.getItem().Id === 'ep2' && Player.isOpen()",
+            'next episode opens', 30000);
+        await sleep(600);
+        check('Next opens the following episode, and the last one has no button',
+            await evaluate("document.querySelectorAll('#osdButtons .osd-btn').length === 7"));
+        await evaluate("Api.item('ep1').then(function (item) { return App.playItem(item, { startTicks: 0 }); }).then(function () { return true; })");
+        await waitFor("Player.getItem() && Player.getItem().Id === 'ep1' && Player.isOpen()", 'back on episode 1', 30000);
+
         /* ------------------------------------------------ up next overlay */
 
         /* Ending an episode must offer the next one; the mock's /Shows/NextUp

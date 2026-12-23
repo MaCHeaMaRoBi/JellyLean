@@ -20,6 +20,7 @@
 
         rewind: '<path d="M11 6l-5.5 6 5.5 6"/><path d="M18 6l-5.5 6 5.5 6"/>',
         forward: '<path d="M13 6l5.5 6-5.5 6"/><path d="M6 6l5.5 6L6 18"/>',
+        next: '<path d="M6 5.5v13L16 12z" fill="currentColor" stroke="none"/><path d="M18.5 5.5v13"/>',
 
         info: '<circle cx="12" cy="12" r="8.6"/><path d="M12 11.2v5"/>' +
             '<circle cx="12" cy="7.7" r="1.05" fill="currentColor" stroke="none"/>',

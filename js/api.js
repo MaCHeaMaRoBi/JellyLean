@@ -622,6 +622,29 @@
             });
         },
 
+        /* The episode after this one in the series, across seasons, whatever
+           has been watched. Specials can sit between regular episodes in the
+           server's order, so an episode is followed by its own kind. */
+        episodeAfter: function (item) {
+            return request('GET', '/Shows/' + item.SeriesId + '/Episodes', null, {
+                UserId: state.userId,
+                StartItemId: item.Id,
+                IsMissing: false,
+                Limit: 50,
+                EnableImages: false
+            }).then(function (result) {
+                var items = (result && result.Items) || [];
+                var special = item.ParentIndexNumber === 0;
+                var found = false;
+                for (var i = 0; i < items.length; i++) {
+                    if (found && (items[i].ParentIndexNumber === 0) === special &&
+                            items[i].LocationType !== 'Virtual') return items[i];
+                    if (items[i].Id === item.Id) found = true;
+                }
+                return null;
+            });
+        },
+
         nextUp: function (seriesId) {
             return request('GET', '/Shows/NextUp', null, {
                 UserId: state.userId,

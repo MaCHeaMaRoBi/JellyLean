@@ -153,38 +153,62 @@
         { id: 'info', icon: 'info', label: 'Playback information', run: toggleInfo }
     ];
 
+    var NEXT_CONTROL = { id: 'next', icon: 'next', label: 'Next episode', run: playNextEpisode };
+
     function buildControls() {
         U.clear(els.buttons);
+        CONTROLS.forEach(function (spec) { addControl(spec, null); });
+    }
 
-        for (var i = 0; i < CONTROLS.length; i++) {
-            (function (spec) {
-                var btn = U.el('button', 'osd-btn osd-btn-' + spec.id);
-                btn.setAttribute('data-focusable', '');
-                btn.setAttribute('aria-label', spec.label);
-                btn.title = spec.label;
-                btn.tabIndex = -1;
+    function addControl(spec, before) {
+        var btn = U.el('button', 'osd-btn osd-btn-' + spec.id);
+        btn.setAttribute('data-focusable', '');
+        btn.setAttribute('aria-label', spec.label);
+        btn.title = spec.label;
+        btn.tabIndex = -1;
 
-                if (spec.id === 'play') {
-                    els.playGlyph = U.el('span', 'osd-glyph');
-                    els.playGlyph.appendChild(global.Icons.el('play', 38));
-                    btn.appendChild(els.playGlyph);
-                } else {
-                    btn.appendChild(global.Icons.el(spec.icon, 32));
-                }
-                if (spec.id === 'subtitles') els.subtitleBtn = btn;
-                if (spec.id === 'audio') els.audioBtn = btn;
-                if (spec.id === 'quality') els.qualityBtn = btn;
-
-                btn.onclick = function (event) {
-                    if (event && event.preventDefault) event.preventDefault();
-                    spec.run();
-                    btn.blur();
-                    showOsd();
-                };
-
-                els.buttons.appendChild(btn);
-            })(CONTROLS[i]);
+        if (spec.id === 'play') {
+            els.playGlyph = U.el('span', 'osd-glyph');
+            els.playGlyph.appendChild(global.Icons.el('play', 38));
+            btn.appendChild(els.playGlyph);
+        } else {
+            btn.appendChild(global.Icons.el(spec.icon, 32));
         }
+        if (spec.id === 'subtitles') els.subtitleBtn = btn;
+        if (spec.id === 'quality') els.qualityBtn = btn;
+        if (spec.id === 'audio') els.audioBtn = btn;
+
+        btn.onclick = function (event) {
+            if (event && event.preventDefault) event.preventDefault();
+            spec.run();
+            btn.blur();
+            showOsd();
+        };
+
+        els.buttons.insertBefore(btn, before);
+    }
+
+    /* Films, the last episode and SyncPlay groups never get the button. */
+    function offerNextEpisode() {
+        var owner = session, item = session.item;
+        if (item.Type !== 'Episode' || !item.SeriesId || SyncPlay.isEnabled()) return;
+        Api.episodeAfter(item).then(function (next) {
+            if (!next || session !== owner || owner.stopping) return;
+            owner.next = next;
+            /* Right after Forward. */
+            addControl(NEXT_CONTROL, els.audioBtn);
+        }).catch(function () { /* no button is the right answer */ });
+    }
+
+    function playNextEpisode() {
+        if (!session || session.stopping || !session.next) return;
+        if (SyncPlay.isEnabled()) { flash('Leave SyncPlay to change episode'); return; }
+        var next = session.next;
+        session.stopping = true;
+        reportStopped();
+        teardown();
+        U.toast('Next: ' + (next.Name || 'episode'));
+        App.playItem(next, { startTicks: 0 });
     }
 
     function controlFocusIndex() {
@@ -1838,6 +1862,7 @@
             osd.classList.remove('hidden');
 
             attachSubtitles(session);
+            offerNextEpisode();
 
             var mine = session;
 
