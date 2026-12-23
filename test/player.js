@@ -42,6 +42,71 @@ function boot(hasAvplay, prefs) {
     return { Player: win.Player, prefs: prefs };
 }
 
+/* A decoder and clock the test drives: plays in real time unless told not to. */
+function decoder(startMs, bitrate) {
+    var now = 1e6, pos = 0, timers = [], ids = 0, listener, events = [], on = true;
+    var list = function () { return { classList: { add: function () {}, remove: function () {} } }; };
+    var FakeDate = function () {};
+    FakeDate.now = function () { return now; };
+    var win = {
+        console: console, Date: FakeDate,
+        setInterval: function (f, ms) { timers.push({ id: ++ids, f: f, ms: ms, at: now + ms }); return ids; },
+        clearInterval: function (id) { timers = timers.filter(function (t) { return t.id !== id; }); },
+        setTimeout: function () { return 0; }, clearTimeout: function () {},
+        document: { body: list(), documentElement: list() },
+        Store: { pref: function (k, fallback) { return fallback; } },
+        webapis: { avplay: {
+            open: function () {}, setDisplayRect: function () {}, setDisplayMethod: function () {},
+            setListener: function (l) { listener = l; }, prepareAsync: function (ok) { ok(); },
+            getDuration: function () { return 7200000; }, getCurrentTime: function () { return pos; },
+            seekTo: function (ms) { pos = ms; }, play: function () {}, stop: function () {}, close: function () {}
+        } }
+    };
+    win.window = win;
+    vm.createContext(win);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/util.js'), 'utf8'), win);
+    win.U.$ = list;
+    vm.runInContext(CODE, win);
+    win.Player.on('stalled', function () { events.push('stalled'); });
+    win.Player.open({ url: 'x', startMs: startMs, mediaSource: { Bitrate: bitrate } });
+    return {
+        Player: win.Player, events: events,
+        freeze: function () { on = false; },
+        run: function (ms) {
+            for (var end = now + ms; now < end;) {
+                now += 500;
+                if (on) { pos += 500; listener.oncurrentplaytime(pos); }
+                timers.slice().forEach(function (t) { if (now >= t.at) { t.at += t.ms; t.f(); } });
+            }
+        }
+    };
+}
+
+[500, 1500, 4000, 10000].forEach(function (after) {
+    test('rewinding ' + after / 1000 + ' s after a resume is not a dead stream', function () {
+        var d = decoder(3600000, 10640000);
+        d.run(after);
+        d.Player.seekTo(d.Player.getPosition() - 60000);
+        d.run(60000);
+        assert.deepStrictEqual(d.events, []);
+    });
+});
+
+test('a stream that never shows a picture is still reported', function () {
+    var d = decoder(3600000, 10640000);
+    d.freeze();
+    d.run(60000);
+    assert.deepStrictEqual(d.events, ['stalled']);
+});
+
+test('seeking ahead does not count as playing', function () {
+    var d = decoder(0, 10640000);
+    d.freeze();
+    d.Player.seekTo(600000);
+    d.run(60000);
+    assert.deepStrictEqual(d.events, ['stalled']);
+});
+
 test('a TV with AVPlay defaults to AVPlay under Auto', function () {
     var app = boot(true, {});
     assert.strictEqual(app.Player.hasAvplay, true);

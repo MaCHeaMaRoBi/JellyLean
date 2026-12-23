@@ -107,10 +107,12 @@
         var limit = U.stallLimitMs(streamBitrate(), floorMs);
         stallTimer = setInterval(function () {
             if (stallEmitted) return;
+            /* Moving picture settles it, so stop here: a rewind later on would
+               otherwise look like a stream that never started. */
+            if (state.positionMs > stallBaseMs + 1500) { stopWatchdog(); return; }
             /* A paused player never reports progress; that is not a stall. */
             if (state.paused) { stallArmedAt = Date.now(); return; }
             if (Date.now() - stallArmedAt < limit) return;
-            if (state.positionMs > stallBaseMs + 1500) { stopWatchdog(); return; }
             stallEmitted = true;
             Player.emit('stalled', state.mode);
         }, 2000);
@@ -384,6 +386,9 @@
     Player.seekTo = function (ms) {
         var target = Math.max(0, Math.round(ms));
         state.positionMs = target;
+        /* Still waiting for the first picture: measure from the new place. */
+        stallBaseMs = target;
+        stallArmedAt = Date.now();
         lastSeekTarget = target;
         if (state.mode === 'avplay' && av) {
             try { av.seekTo(target); } catch (e) { console.warn('seekTo', e); }
