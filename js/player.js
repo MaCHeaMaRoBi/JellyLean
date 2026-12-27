@@ -409,6 +409,9 @@
 
     Player.seekTo = function (ms) {
         var target = Math.max(0, Math.round(ms));
+        /* Seeking past the end is out of range for AVPlay (it snaps back to
+           where it was); clamp to the known title duration. */
+        if (state.durationMs > 0 && target > state.durationMs) target = state.durationMs;
         state.positionMs = target;
         /* Still waiting for the first picture: measure from the new place. */
         stallBaseMs = target;

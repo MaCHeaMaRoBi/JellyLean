@@ -522,10 +522,27 @@
     function performSkip(segment) {
         if (!segment) return;
         var targetTicks = SkipIntro.skip(segment);
+        var targetMs = U.ticksToMs(targetTicks);
+        var duration = Player.getDuration() || session.durationMs || 0;
+
         session.skipCooldownUntil = Date.now() + 2500;
         hideSkip();
+
+        /* Credits often run right up to the end of the file. Seeking 250 ms
+           past the end makes AVPlay snap back to the old position, so finish
+           the title the same way a natural end does instead. */
+        if (duration > 0 && targetMs >= duration) {
+            if (!SyncPlay.isEnabled()) {
+                onEnded();
+                return;
+            }
+            /* A group stays together: keep the seek inside the title. */
+            targetMs = Math.max(0, duration - 1000);
+            targetTicks = U.msToTicks(targetMs);
+        }
+
         if (SyncPlay.isEnabled()) SyncPlay.seekTo(targetTicks);
-        else Player.seekTo(U.ticksToMs(targetTicks));
+        else Player.seekTo(targetMs);
         flash(SkipIntro.label(segment).replace('Skip ', 'Skipped '));
         showOsd();
     }

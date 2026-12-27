@@ -44,7 +44,7 @@ function boot(hasAvplay, prefs, avplay) {
 
 /* A decoder and clock the test drives: plays in real time unless told not to. */
 function decoder(startMs, bitrate) {
-    var now = 1e6, pos = 0, timers = [], ids = 0, listener, events = [], on = true;
+    var now = 1e6, pos = 0, timers = [], ids = 0, listener, events = [], on = true, seeks = [];
     var list = function () { return { classList: { add: function () {}, remove: function () {} } }; };
     var FakeDate = function () {};
     FakeDate.now = function () { return now; };
@@ -59,7 +59,7 @@ function decoder(startMs, bitrate) {
             open: function () {}, setDisplayRect: function () {}, setDisplayMethod: function () {},
             setListener: function (l) { listener = l; }, prepareAsync: function (ok) { ok(); },
             getDuration: function () { return 7200000; }, getCurrentTime: function () { return pos; },
-            seekTo: function (ms) { pos = ms; }, play: function () {}, stop: function () {}, close: function () {}
+            seekTo: function (ms) { seeks.push(ms); pos = ms; }, play: function () {}, stop: function () {}, close: function () {}
         } }
     };
     win.window = win;
@@ -70,7 +70,7 @@ function decoder(startMs, bitrate) {
     win.Player.on('stalled', function () { events.push('stalled'); });
     win.Player.open({ url: 'x', startMs: startMs, mediaSource: { Bitrate: bitrate } });
     return {
-        Player: win.Player, events: events,
+        Player: win.Player, events: events, seeks: seeks,
         freeze: function () { on = false; },
         run: function (ms) {
             for (var end = now + ms; now < end;) {
@@ -105,6 +105,14 @@ test('seeking ahead does not count as playing', function () {
     d.Player.seekTo(600000);
     d.run(60000);
     assert.deepStrictEqual(d.events, ['stalled']);
+});
+
+test('a seek past the end is clamped to the duration', function () {
+    var d = decoder(0, 10640000);
+    d.run(500);
+    d.Player.seekTo(999999999);
+    assert.strictEqual(d.Player.getPosition(), 7200000);
+    assert.strictEqual(d.seeks[d.seeks.length - 1], 7200000);
 });
 
 test('a TV with AVPlay defaults to AVPlay under Auto', function () {

@@ -1048,6 +1048,25 @@ async function main() {
         await sleep(600);
         check('Next opens the following episode, and the last one has no button',
             await evaluate("document.querySelectorAll('#osdButtons .osd-btn').length === 7"));
+
+        /* Credits that run to the end of the file: skipping must finish the
+           episode, not seek past the stream (AVPlay snaps back from that). */
+        await evaluate("window.__skipDuration = Player.getDuration(); window.__skipSeeks = [];" +
+            " window.__origSeekTo = Player.seekTo;" +
+            " Player.seekTo = function (ms) { window.__skipSeeks.push(ms);" +
+            "   return window.__origSeekTo.call(Player, ms); }; true");
+        await evaluate("Player.seekTo(18300); true");
+        await waitFor("!document.querySelector('#skipBar').classList.contains('hidden') &&" +
+            " document.querySelector('#skipBtn').textContent.indexOf('Skip Credits') !== -1", 'skip credits button');
+        check('an outro running to the end offers Skip Credits', true);
+        await evaluate("document.querySelector('#skipBtn').click(); true");
+        await waitFor("!Player.isOpen() && !!document.querySelector('.cinema-hero')",
+            'skip credits finishes episode', 30000);
+        check('Skip Credits at the end finishes without an out-of-range seek',
+            await evaluate("window.__skipSeeks.every(function (ms) { return ms <= window.__skipDuration; })"),
+            await evaluate("JSON.stringify({ duration: window.__skipDuration, seeks: window.__skipSeeks })"));
+        await evaluate("Player.seekTo = window.__origSeekTo; true");
+
         await evaluate("Api.item('ep1').then(function (item) { return App.playItem(item, { startTicks: 0 }); }).then(function () { return true; })");
         await waitFor("Player.getItem() && Player.getItem().Id === 'ep1' && Player.isOpen()", 'back on episode 1', 30000);
 

@@ -860,9 +860,10 @@ async function handleApi(req, res, url) {
             });
             return true;
         }
-        json(res, 200, {
-            Items: [{ Type: 'Intro', StartTicks: 20000000, EndTicks: 60000000 }]
-        });
+        var segments = parts[1] === 'ep2'
+            ? [{ Type: 'Outro', StartTicks: 180000000, EndTicks: 200000000 }]
+            : [{ Type: 'Intro', StartTicks: 20000000, EndTicks: 60000000 }];
+        json(res, 200, { Items: segments });
         return true;
     }
 
