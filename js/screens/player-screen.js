@@ -41,6 +41,22 @@
     var els = null;
     var upNext = null;
 
+    /* Keyframe indexes are read once per media source (null is kept too, so a
+       file without Cues or an unreachable server is not asked again). */
+    var cueCache = {};
+
+    function loadCues(current) {
+        var source = current.source || {};
+        var key = String(source.Id || current.url);
+        if (!cueCache[key]) {
+            cueCache[key] = global.MkvCues
+                ? global.MkvCues.load(current.url, { size: Number(source.Size) || 0 })
+                    .catch(function () { return null; })
+                : Promise.resolve(null);
+        }
+        return cueCache[key];
+    }
+
     /* ------------------------------------------------------------- OSD glue */
 
     function chip(text, className, icon) {
@@ -1472,7 +1488,7 @@
             SyncPlay.seekTo(U.msToTicks(target));
             flash(deltaMs > 0 ? 'Seeking forward' : 'Seeking back');
         } else {
-            Player.seekTo(target);
+            Player.seekTo(target, true);
             flash(deltaMs > 0 ? '+10 seconds' : '-10 seconds');
         }
     }
@@ -1820,6 +1836,7 @@
                 subtitleStream: null,
                 subtitleText: '',
                 subtitleToken: 0,
+                keyframes: null,
                 subtitleOpen: false,
                 subtitleRows: [],
                 audioOpen: false,
@@ -1893,12 +1910,40 @@
                     item: item,
                     mediaSource: session.source,
                     playSessionId: session.playSessionId,
+                    keyframes: session.keyframes || null,
+                    directPlay: session.playMethod === 'DirectPlay',
                     /* Direct play is budgeted from the stream bitrate inside
                        Player; a cold transcode gets a floor because its first
                        segment can take a while even for a small file. */
                     stallFloorMs: session.playMethod === 'Transcode' ? 40000 : 0
                 });
                 SyncPlay.setPlaybackActive(true);
+            }
+
+            /* Direct-play MKV on AVPlay: read the Cues index and start at the
+               nearest keyframe within 6 s, so a sparse-keyframe file does not
+               load from far away. Any failure falls straight through. */
+            function beginStream() {
+                if (!session || session !== mine || session.stopping) return;
+                var source = session.source || {};
+                var container = String(source.Container || '').toLowerCase();
+                var isMkv = container === 'mkv' || container === 'matroska';
+                if (session.playMethod !== 'DirectPlay' || Player.mode !== 'avplay' ||
+                        !isMkv || !global.MkvCues || !session.url) {
+                    openStream();
+                    return;
+                }
+                loadCues(session).then(function (cues) {
+                    if (!session || session !== mine || session.stopping) return;
+                    if (cues && cues.length) {
+                        session.keyframes = cues;
+                        if (session.startMs > 0) {
+                            var snapped = global.MkvCues.nearest(cues, session.startMs, 6000);
+                            if (snapped !== null) session.startMs = snapped;
+                        }
+                    }
+                    openStream();
+                });
             }
 
             /* Samsung's HLS engine aborts after ~20 s without data and a cold
@@ -1908,9 +1953,9 @@
             if (session.playMethod === 'Transcode' && session.url) {
                 setState('Preparing');
                 flash('Preparing\u2026');
-                Api.warmTranscode(session.url).then(openStream, openStream);
+                Api.warmTranscode(session.url).then(beginStream, beginStream);
             } else {
-                openStream();
+                beginStream();
             }
         },
 

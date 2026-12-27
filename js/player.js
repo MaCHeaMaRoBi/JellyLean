@@ -52,7 +52,9 @@
         positionMs: 0,
         paused: true,
         opened: false,
-        seekable: true
+        seekable: true,
+        keyframes: null,
+        directPlay: false
     };
 
     var videoEl = null;
@@ -64,6 +66,9 @@
        and then the TV's own buffer: 17 MB in a 9 Mbps film whose keyframes are
        10 s apart. The bitrate budget alone gives up while that still loads. */
     var RESUME_STALL_MS = 40000;
+    /* AVPlay rounds a start position given before prepare up to the next
+       keyframe; asking this much before a keyframe lands on it. */
+    var RESUME_LEAD_MS = 40;
     var stallTimer = null;
     var stallEmitted = false;
     var stallArmedAt = 0;
@@ -216,13 +221,47 @@
             ondrmevent: function () { /* no DRM sources */ }
         });
 
+        var startMs = options.startMs > 0 ? Math.round(options.startMs) : 0;
+        var early = { tried: false, refused: false, target: 0 };
+
+        /* Direct play only: a 4 s refill after a seek instead of AVPlay's
+           larger default, leaving room in the connection for the first picture. */
+        if (options.directPlay) {
+            try {
+                if (typeof av.setBufferingParam === 'function') {
+                    av.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', 4);
+                }
+            } catch (e) { /* firmware without buffering params */ }
+        }
+
+        /* Tell AVPlay the resume place before prepare so it does not load the
+           beginning first. The TV starts at the next keyframe, so ask just
+           before the keyframe the caller snapped to. */
+        if (options.directPlay && startMs >= 1000) {
+            early.tried = true;
+            early.target = Math.max(0, startMs - RESUME_LEAD_MS);
+            try {
+                av.seekTo(early.target, function () { /* accepted */ },
+                    function () { early.refused = true; });
+            } catch (e) { early.refused = true; }
+        }
+
         av.prepareAsync(function () {
             if (gen !== generation) return;
             state.opened = true;
             try { state.durationMs = av.getDuration() || 0; } catch (e) { state.durationMs = 0; }
 
-            if (options.startMs && options.startMs > 0) {
-                try { av.seekTo(Math.round(options.startMs)); state.positionMs = options.startMs; } catch (e) { /* ignore */ }
+            if (startMs > 0) {
+                var at = 0;
+                try { at = av.getCurrentTime() || 0; } catch (e) { at = 0; }
+                var took = early.tried && !early.refused && at > 0 &&
+                    (Math.abs(at - startMs) <= 2000 || (at < startMs && startMs - at <= 6500));
+                /* TV ignored the start position or refused it: seek after
+                   prepare as before. */
+                if (!took) {
+                    try { av.seekTo(startMs); } catch (e) { /* ignore */ }
+                }
+                state.positionMs = startMs;
             }
 
             startTicker();
@@ -359,6 +398,8 @@
         state.mediaSource = options.mediaSource || null;
         state.playSessionId = options.playSessionId || '';
         state.positionMs = options.startMs || 0;
+        state.keyframes = options.keyframes && options.keyframes.length ? options.keyframes : null;
+        state.directPlay = options.directPlay === true;
         state.durationMs = 0;
         state.paused = true;
         state.opened = false;
@@ -411,8 +452,27 @@
         state.paused = true;
     };
 
-    Player.seekTo = function (ms) {
+    /* Nearest keyframe to `ms` within 6 s for a direct MKV on AVPlay. */
+    function nearestKeyframe(ms) {
+        if (!state.keyframes || !state.keyframes.length) return null;
+        if (state.mode !== 'avplay' || !state.directPlay) return null;
+        var best = null, bestDiff = Infinity;
+        for (var i = 0; i < state.keyframes.length; i++) {
+            var diff = Math.abs(state.keyframes[i] - ms);
+            if (diff <= 6000 && diff < bestDiff) {
+                best = state.keyframes[i];
+                bestDiff = diff;
+            }
+        }
+        return best;
+    }
+
+    Player.seekTo = function (ms, snap) {
         var target = Math.max(0, Math.round(ms));
+        if (snap) {
+            var key = nearestKeyframe(target);
+            if (key !== null) target = key;
+        }
         /* Seeking past the end is out of range for AVPlay (it snaps back to
            where it was); clamp to the known title duration. */
         if (state.durationMs > 0 && target > state.durationMs) target = state.durationMs;

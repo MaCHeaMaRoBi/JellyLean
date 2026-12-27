@@ -135,6 +135,111 @@ test('a seek past the end is clamped to the duration', function () {
     assert.strictEqual(d.seeks[d.seeks.length - 1], 7200000);
 });
 
+/* A minimal AVPlay for the direct-play start and seek behaviour. */
+function avplayHarness(opts) {
+    opts = opts || {};
+    var calls = [], pos = 0, prepared = false, preTarget = 0;
+    var list = function () { return { classList: { add: function () {}, remove: function () {} } }; };
+    var av = {
+        open: function () { calls.push(['open']); },
+        setDisplayRect: function () {},
+        setDisplayMethod: function () {},
+        setListener: function () {},
+        setBufferingParam: function (group, key, value) { calls.push(['buffering', group, key, value]); },
+        seekTo: function (ms, ok, err) {
+            calls.push([prepared ? 'seek' : 'preseek', ms]);
+            if (!prepared) {
+                if (opts.refuse === 'throw') throw { name: 'InvalidStateError' };
+                if (opts.refuse === 'error') {
+                    if (err) err({ name: 'PLAYER_ERROR_INVALID_STATE' });
+                    return;
+                }
+                preTarget = ms;
+                if (ok) ok();
+                return;
+            }
+            pos = ms;
+            if (ok) ok();
+        },
+        prepareAsync: function (ok) {
+            calls.push(['prepare']);
+            prepared = true;
+            if (opts.taken) pos = preTarget + 40;
+            else if (opts.preparedAt !== undefined) pos = opts.preparedAt;
+            else pos = 0;
+            ok();
+        },
+        getDuration: function () { return 7200000; },
+        getCurrentTime: function () { return pos; },
+        play: function () { calls.push(['play']); },
+        stop: function () {},
+        close: function () {}
+    };
+    var win = {
+        console: console,
+        setInterval: function () { return 1; },
+        clearInterval: function () {},
+        setTimeout: function () { return 1; },
+        clearTimeout: function () {},
+        document: { body: list(), documentElement: list() },
+        Store: { pref: function (key, fallback) { return fallback; } },
+        webapis: { avplay: av }
+    };
+    win.window = win;
+    vm.createContext(win);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/util.js'), 'utf8'), win);
+    win.U.$ = function () { return null; };
+    vm.runInContext(CODE, win);
+    return { Player: win.Player, calls: calls };
+}
+
+test('a direct-play resume tells AVPlay the place before prepare and uses a 4 s refill', function () {
+    var h = avplayHarness({ taken: true });
+    h.Player.open({ url: 'x', startMs: 600000, directPlay: true, keyframes: [594000, 600000] });
+    assert.strictEqual(JSON.stringify(h.calls), JSON.stringify([
+        ['open'],
+        ['buffering', 'PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', 4],
+        ['preseek', 599960],
+        ['prepare'],
+        ['play']
+    ]));
+    assert.strictEqual(h.Player.getPosition(), 600000);
+});
+
+test('a resume AVPlay ignored falls back to a seek after prepare', function () {
+    var h = avplayHarness({ taken: false });
+    h.Player.open({ url: 'x', startMs: 600000, directPlay: true, keyframes: [594000, 600000] });
+    assert.strictEqual(JSON.stringify(h.calls), JSON.stringify([
+        ['open'],
+        ['buffering', 'PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', 4],
+        ['preseek', 599960],
+        ['prepare'],
+        ['seek', 600000],
+        ['play']
+    ]));
+});
+
+test('a refused pre-prepare seek falls back and a stream keeps the old path', function () {
+    var refused = avplayHarness({ refuse: 'error' });
+    refused.Player.open({ url: 'x', startMs: 600000, directPlay: true });
+    assert.ok(JSON.stringify(refused.calls).indexOf('["seek",600000]') !== -1);
+
+    var stream = avplayHarness({});
+    stream.Player.open({ url: 'x', startMs: 600000, directPlay: false });
+    assert.strictEqual(JSON.stringify(stream.calls), JSON.stringify([
+        ['open'], ['prepare'], ['seek', 600000], ['play']
+    ]));
+});
+
+test('manual seeks snap to the nearest keyframe only when asked', function () {
+    var h = avplayHarness({});
+    h.Player.open({ url: 'x', startMs: 0, directPlay: true, keyframes: [0, 10000, 20000] });
+    h.Player.seekTo(12500, true);
+    assert.strictEqual(h.Player.getPosition(), 10000);
+    h.Player.seekTo(12500, false);
+    assert.strictEqual(h.Player.getPosition(), 12500);
+});
+
 test('a TV with AVPlay defaults to AVPlay under Auto', function () {
     var app = boot(true, {});
     assert.strictEqual(app.Player.hasAvplay, true);
