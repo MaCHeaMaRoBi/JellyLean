@@ -72,6 +72,7 @@ function decoder(startMs, bitrate) {
     return {
         Player: win.Player, events: events, seeks: seeks,
         freeze: function () { on = false; },
+        thaw: function () { on = true; },
         run: function (ms) {
             for (var end = now + ms; now < end;) {
                 now += 500;
@@ -97,6 +98,25 @@ test('a stream that never shows a picture is still reported', function () {
     d.freeze();
     d.run(60000);
     assert.deepStrictEqual(d.events, ['stalled']);
+});
+
+/* The first picture comes after `wait` ms; then the film plays. */
+function slowStart(startMs, wait) {
+    var d = decoder(startMs, 9200000);
+    d.freeze();
+    d.run(wait);
+    d.thaw();
+    d.run(10000);
+    return d.events;
+}
+
+test('a resume may take longer to load than a start from the beginning', function () {
+    assert.deepStrictEqual(slowStart(683000, 30000), [], 'resume');
+    assert.deepStrictEqual(slowStart(0, 30000), ['stalled'], 'from the beginning');
+});
+
+test('a resume that never shows a picture is reported after its longer wait', function () {
+    assert.deepStrictEqual(slowStart(683000, 44000), ['stalled']);
 });
 
 test('seeking ahead does not count as playing', function () {

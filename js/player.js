@@ -60,6 +60,10 @@
     var tickTimer = null;
     var lastPlaytimeAt = 0;
     var lastSeekTarget = null;
+    /* A resume loads from the keyframe before the saved place up to that place,
+       and then the TV's own buffer: 17 MB in a 9 Mbps film whose keyframes are
+       10 s apart. The bitrate budget alone gives up while that still loads. */
+    var RESUME_STALL_MS = 40000;
     var stallTimer = null;
     var stallEmitted = false;
     var stallArmedAt = 0;
@@ -375,7 +379,7 @@
 
         /* A transcode warms up before its first segment exists, so the caller
            can ask for more patience than the bitrate budget alone gives. */
-        startWatchdog(options.stallFloorMs);
+        startWatchdog(Math.max(options.stallFloorMs || 0, options.startMs > 0 ? RESUME_STALL_MS : 0));
         return Player;
     };
 
