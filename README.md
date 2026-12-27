@@ -52,7 +52,9 @@ run on any Tizen TV from 2015 onwards.
   in Settings when one engine misbehaves, automatic transcode retry when direct
   play fails, up-next autoplay, resume positions and watched state. Choosing
   HTML5 on a TV also drops the HEVC/4K/FLAC direct-play opt-ins, so the server
-  converts what Chromium cannot be expected to decode.
+  converts what Chromium cannot be expected to decode. Direct-play MKV on
+  AVPlay reads the Cues index to resume and seek near a keyframe, tells AVPlay
+  the resume place before preparing, and asks for a 4 s refill after a seek.
 - **Subtitles and audio** — a per-title subtitle picker (remembered per movie and
   per series), an audio-track picker, and **Subtitle size** and **Subtitle
   background** (None, Soft, Opaque) in Settings. Text subtitles are fetched as
@@ -234,6 +236,7 @@ node test/osd.js          # OSD fade (skipped when jsdom is not installed)
 node test/profile.js      # device profile and audio-track logic, no server needed
 node test/eq.js           # equalizer config, stepping, labels and presets
 node test/player.js       # engine choice: Auto / AVPlay / HTML5 resolution
+node test/mkv.js          # MKV Cues keyframe index reader and range requests
 node scripts/check-design.js
 ```
 
