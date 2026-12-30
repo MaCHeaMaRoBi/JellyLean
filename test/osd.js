@@ -90,5 +90,73 @@ advance(5200);
 check('OSD fades even with a control focused', faded());
 check('focus leaves the hidden controls', !inOsd());
 
+var paused = false, pauses = 0, resumes = 0, seekTarget = 0;
+w.Player.isPaused = function () { return paused; };
+w.Player.pause = function () { pauses++; paused = true; w.Player.emit('paused'); };
+w.Player.resume = function () { resumes++; paused = false; w.Player.emit('playing'); };
+w.Player.getPosition = function () { return 60000; };
+w.Player.getDuration = function () { return 120000; };
+w.Player.seekTo = function (target) { seekTarget = target; };
+var playButton = w.document.querySelector('.osd-btn-play');
+function actionIs(action) {
+    return playButton.getAttribute('aria-label') === action &&
+        playButton.title === action &&
+        playButton.querySelector('path').getAttribute('d') ===
+            w.Icons.el(action.toLowerCase(), 38).querySelector('path').getAttribute('d');
+}
+w.Player.emit('playing');
+check('playing shows the Pause action', actionIs('Pause'));
+key(19);
+check('pausing shows the Play action', paused && actionIs('Play'));
+key(415);
+check('dedicated Play resumes and shows Pause', !paused && resumes === 1 && actionIs('Pause'));
+key(415);
+check('dedicated Play does not pause playback', !paused && pauses === 1);
+key(10252);
+check('Play/Pause still toggles playback', paused && actionIs('Play'));
+w.Player.resume();
+check('a playback event updates the button without a remote key', actionIs('Pause'));
+
+var groupRequests = 0;
+w.SyncPlay.isEnabled = function () { return true; };
+w.SyncPlay.playPause = function () {
+    groupRequests++;
+    if (!paused) w.Player.pause();
+};
+key(10252);
+check('SyncPlay pause confirms Paused and shows Play', paused && actionIs('Play') &&
+    w.document.getElementById('osdCenterLabel').textContent === 'Paused');
+key(415);
+check('dedicated Play requests a SyncPlay resume', groupRequests === 2 &&
+    w.document.getElementById('osdCenterLabel').textContent === 'Playing');
+w.Player.resume();
+key(415);
+check('dedicated Play does not pause a playing SyncPlay group', groupRequests === 2 && actionIs('Pause'));
+w.SyncPlay.isEnabled = function () { return false; };
+
+key(417);
+check('fast-forward seeks 30 seconds and says so', seekTarget === 90000 &&
+    w.document.getElementById('osdCenterLabel').textContent === '+30 seconds');
+key(412);
+check('rewind seeks 30 seconds and says so', seekTarget === 30000 &&
+    w.document.getElementById('osdCenterLabel').textContent === '-30 seconds');
+key(39);
+check('arrow seek retains the 10-second feedback', seekTarget === 70000 &&
+    w.document.getElementById('osdCenterLabel').textContent === '+10 seconds');
+
+var quality = w.document.getElementById('qualityPanel');
+w.document.querySelector('.osd-btn-quality').click();
+check('Quality opens with a focused row', !quality.classList.contains('hidden') &&
+    quality.contains(w.document.activeElement));
+advance(5000);
+check('Quality remains open and focused after 5 seconds', !faded() &&
+    !quality.classList.contains('hidden') && quality.contains(w.document.activeElement));
+advance(16000);
+check('Quality closes and releases focus when the picker timeout expires', faded() &&
+    quality.classList.contains('hidden') && !inOsd());
+seekTarget = 0;
+key(39);
+check('seeking works after Quality fades', seekTarget === 70000 && !faded());
+
 console.log(failures ? 'FAIL' : 'PASS');
 process.exit(failures ? 1 : 0);

@@ -71,7 +71,7 @@
     }
 
     function osdDelay() {
-        if (session.audioOpen || session.subtitleOpen) return FADE_PICKER_MS;
+        if (session.audioOpen || session.subtitleOpen || session.qualityOpen) return FADE_PICKER_MS;
         if (session.infoOpen) return FADE_INFO_MS;
         return FADE_MS;
     }
@@ -96,6 +96,7 @@
         }
         PlayerAudio.close(false);
         closeSubtitles(false);
+        closeQuality(false);
         session.fading = false;
 
         /* Focus must leave the controls with the OSD, otherwise the next
@@ -129,6 +130,9 @@
     function paintPlayButton() {
         if (!els || !els.playGlyph || !session) return;
         var want = Player.isPaused() ? 'play' : 'pause';
+        var label = want === 'play' ? 'Play' : 'Pause';
+        els.playBtn.setAttribute('aria-label', label);
+        els.playBtn.title = label;
         if (session.playGlyph === want) return;
 
         session.playGlyph = want;
@@ -184,6 +188,7 @@
         btn.tabIndex = -1;
 
         if (spec.id === 'play') {
+            els.playBtn = btn;
             els.playGlyph = U.el('span', 'osd-glyph');
             els.playGlyph.appendChild(global.Icons.el('play', 38));
             btn.appendChild(els.playGlyph);
@@ -1489,14 +1494,15 @@
             flash(deltaMs > 0 ? 'Seeking forward' : 'Seeking back');
         } else {
             Player.seekTo(target, true);
-            flash(deltaMs > 0 ? '+10 seconds' : '-10 seconds');
+            flash((deltaMs > 0 ? '+' : '-') + (Math.abs(deltaMs) / 1000) + ' seconds');
         }
     }
 
     function togglePlay() {
         if (SyncPlay.isEnabled()) {
+            var wasPaused = Player.isPaused();
             SyncPlay.playPause();
-            flash(Player.isPaused() ? 'Playing' : 'Paused');
+            flash(wasPaused ? 'Playing' : 'Paused');
             return;
         }
         if (Player.isPaused()) {
@@ -1620,6 +1626,9 @@
                 break;
 
             case KEY.PLAY:
+                if (Player.isPaused()) togglePlay();
+                break;
+
             case KEY.PLAY_PAUSE:
                 togglePlay();
                 break;
@@ -1799,6 +1808,7 @@
                 qualityList: U.$('#qualityList'),
                 qualityBtn: null,
                 skipLabel: null,
+                playBtn: null,
                 playGlyph: null,
                 subtitleLayer: U.$('#subtitleLayer')
             };
