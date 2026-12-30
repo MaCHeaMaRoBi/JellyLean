@@ -322,9 +322,15 @@ raises that ceiling to 3840x2160 and the codec levels to 5.1 (H.264 and HEVC) fo
 4K panels. Transcoded streams are uncapped but pinned to 1920x1080 (3840x2160 with
 the 4K option) through `maxWidth`/`maxHeight`, because Jellyfin otherwise derives
 the resolution from the bitrate. A direct stream that errors, or reports no frames for 12 seconds,
-is retried once through HLS, and so is a direct play where the file has audio but
-AVPlay lists no audio track (the TV dropped a track it cannot decode, so the
-picture would play in silence).
+is retried once through HLS.
+
+Audio-only restarts disable static direct play without disabling direct stream,
+so Jellyfin can remux/copy compatible video instead of always re-encoding it.
+This also applies when AVPlay confirms it dropped every audio track.
+Automatic language selection on AVPlay prefers decodable non-commentary audio.
+A language-tagged track choice is kept for the same item and media source;
+other episodes inherit only its language. Force transcoding, video-error fallbacks,
+and image-subtitle burn-in still require the existing conversion path.
 
 **Subtitles.** Text tracks are fetched as WebVTT and drawn over the video, so an
 embedded `subrip` track does not force a transcode. Subtitle parameters are

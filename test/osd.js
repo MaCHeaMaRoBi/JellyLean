@@ -90,5 +90,99 @@ advance(5200);
 check('OSD fades even with a control focused', faded());
 check('focus leaves the hidden controls', !inOsd());
 
+/* Audio-only restarts must not discard the video profile or a previous fallback. */
+var restart = null;
+w.App.playItem = function (item, options) { restart = options; return Promise.resolve(); };
+w.Player.getPosition = function () { return 12000; };
+w.Api.warmTranscode = function () { return Promise.resolve(); };
+var source = { Id: 'source', Container: 'mp4', MediaStreams: [
+    { Type: 'Video', Index: 0, Codec: 'hevc' },
+    { Type: 'Audio', Index: 1, Codec: 'truehd', Language: 'eng', Channels: 6 },
+    { Type: 'Audio', Index: 2, Codec: 'ac3', Language: 'eng', Channels: 6 }
+] };
+function renderAudio(params) {
+    w.Screens.player.destroy();
+    restart = null;
+    w.Screens.player.render(w.document.body, Object.assign({
+        item: item, source: source, url: 'http://x/stream',
+        audioIndex: 1, playMethod: 'DirectPlay'
+    }, params));
+}
+function chooseAc3() {
+    w.document.querySelector('.osd-btn-audio').click();
+    w.document.querySelectorAll('#audioList .sub-row')[1].click();
+}
+
+renderAudio();
+chooseAc3();
+check('audio restart allows direct stream instead of forcing a video transcode',
+    restart && restart.disableDirectPlay === true && restart.forceTranscode === false &&
+    restart.audioIndex === 2 && restart.mediaSourceId === 'source' && restart.startMs === 12000);
+
+renderAudio({ playMethod: 'Transcode', retriedTranscode: true });
+chooseAc3();
+check('changing audio after a video fallback cannot retry the failed video path',
+    restart && restart.forceTranscode === true && restart.retriedTranscode === true);
+
+renderAudio({ playMethod: 'Transcode', subtitleIndex: 4 });
+chooseAc3();
+check('changing audio preserves required image subtitle burn-in',
+    restart && restart.forceTranscode === true && restart.subtitleIndex === 4);
+
+renderAudio();
+w.Player.emit('error', 'decoder failed');
+check('video-error fallback preserves the selected source and audio',
+    restart && restart.forceTranscode === true && restart.retriedTranscode === true &&
+    restart.audioIndex === 1 && restart.mediaSourceId === 'source');
+
+/* AVPlay may omit TrueHD from its native track list, so an index mapping
+   failure must request server-side track selection rather than loop. */
+w.Player = Object.create(w.Player);
+Object.defineProperty(w.Player, 'mode', { value: 'avplay' });
+w.Player.getAudioTracks = function () {
+    return { trusted: true, tracks: [{ index: 0, language: 'eng' }] };
+};
+renderAudio({ audioIndex: 2, audioInPlace: true });
+w.Player.emit('ready');
+check('an unmappable native track restarts with direct play disabled but direct stream allowed',
+    restart && restart.disableDirectPlay === true && restart.forceTranscode === false &&
+    restart.audioIndex === 2);
+
+var nativeTrack = null;
+w.Player.getAudioTracks = function () {
+    return { trusted: true, tracks: [{ index: 4, language: 'eng' }, { index: 9, language: 'eng' }] };
+};
+w.Player.selectAudioTrack = function (index) { nativeTrack = index; return true; };
+renderAudio();
+chooseAc3();
+check('a supported native audio switch still avoids a restart',
+    nativeTrack === 9 && restart === null);
+
+w.Player.getAudioTracks = function () { return { trusted: true, tracks: [] }; };
+renderAudio();
+w.Player.emit('ready');
+advance(2500);
+check('confirmed missing audio requests server audio handling without forcing video conversion',
+    restart && restart.disableDirectPlay === true && restart.forceTranscode === false &&
+    restart.audioIndex === 1);
+
+renderAudio({ playMethod: 'DirectStream' });
+w.Player.emit('ready');
+advance(2500);
+check('the missing-audio retry does not loop on the resulting direct stream', restart === null);
+
+w.Player.getAudioTracks = function () { return { trusted: false, tracks: [] }; };
+renderAudio();
+w.Player.emit('ready');
+advance(2500);
+check('an untrusted empty native track list cannot trigger an audio restart', restart === null);
+
+w.Store.setPref('forceTranscode', true);
+renderAudio({ playMethod: 'Transcode' });
+chooseAc3();
+check('the Force transcoding setting is preserved when switching audio',
+    restart && restart.forceTranscode === true);
+w.Store.setPref('forceTranscode', false);
+
 console.log(failures ? 'FAIL' : 'PASS');
 process.exit(failures ? 1 : 0);

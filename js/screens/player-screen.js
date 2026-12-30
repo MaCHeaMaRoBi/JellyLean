@@ -852,7 +852,8 @@
             return;
         }
 
-        var item = session.item;
+        var current = session;
+        var item = current.item;
         var resume = Player.getPosition() || session.startMs || 0;
 
         session.stopping = true;
@@ -861,7 +862,11 @@
         App.playItem(item, {
             startMs: resume,
             forceTranscode: true,
-            retriedTranscode: true
+            retriedTranscode: true,
+            audioIndex: current.audioStream ? current.audioStream.Index : undefined,
+            subtitleIndex: current.burnedSubtitleIndex >= 0 ? current.burnedSubtitleIndex : undefined,
+            mediaSourceId: current.source ? current.source.Id : undefined,
+            fromGroup: SyncPlay.isEnabled()
         }).catch(function () { /* App.playItem already reports it */ });
     }
 
@@ -1416,7 +1421,9 @@
 
         App.playItem(item, {
             startMs: position,
-            forceTranscode: true,
+            forceTranscode: Store.pref('forceTranscode', false) || current.retriedTranscode || burned !== undefined,
+            disableDirectPlay: true,
+            retriedTranscode: current.retriedTranscode,
             audioIndex: stream.Index,
             subtitleIndex: burned,
             mediaSourceId: sourceId,
@@ -1434,7 +1441,7 @@
 
         /* Remember the language for this movie or series, whichever way the
            switch happens, so the next episode starts in it. */
-        AudioPrefs.saveChoice(session.item, stream);
+        AudioPrefs.saveChoice(session.item, stream, session.source);
 
         if (switchAudioInPlace(stream)) {
             PlayerAudio.close(true);
@@ -1462,8 +1469,9 @@
     /* AVPlay drops an audio track it cannot decode without any error, which
        is how a file direct-plays with picture and no sound. The track list it
        reports is the only evidence, so when the file has audio and AVPlay lists
-       none, reopen through the server's transcoder. Skipped whenever the list
-       is missing or not a real listing, so a quirk cannot cause a restart. */
+       none, ask the server to handle audio while keeping video-copy eligible.
+       Skipped whenever the list is missing or not a real listing, so a quirk
+       cannot cause a restart. */
     function checkAudioDecoded() {
         if (!session || session.stopping || session.playMethod !== 'DirectPlay') return;
         if (session.retriedTranscode || Player.mode !== 'avplay') return;
@@ -1472,7 +1480,7 @@
         var info = Player.getAudioTracks();
         if (!info || !info.trusted || info.tracks.length) return;
 
-        retryWithTranscode('the TV found no audio it can decode', 'No sound from direct play, switching to server transcoding\u2026');
+        restartWithAudio(session.audioStream);
     }
 
     /* ------------------------------------------------------------- remote */

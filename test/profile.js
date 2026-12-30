@@ -309,6 +309,58 @@ test('a commentary is chosen only when it is all there is', function () {
     assert.strictEqual(AudioPrefs.bestInLanguage(src, 'eng').Index, 1);
 });
 
+test('AVPlay language selection prefers compatible audio without choosing commentary', function () {
+    var src = { Id: 'source1', MediaStreams: [
+        stream(1, 'eng', 'truehd', 6, { IsDefault: true }),
+        stream(2, 'eng', 'ac3', 6),
+        stream(3, 'eng', 'aac', 2, { Title: 'Commentary' })
+    ] };
+    prefs.audioLanguage = 'eng';
+    assert.strictEqual(AudioPrefs.preferredStream({ Id: 'm1' }, src, { surround: true }).Index, 2);
+    src.MediaStreams.splice(1, 1);
+    assert.strictEqual(AudioPrefs.preferredStream({ Id: 'm1' }, src, { surround: true }).Index, 1,
+        'a compatible commentary must not replace the main soundtrack');
+    prefs = {};
+});
+
+test('compatible audio selection respects FLAC opt-in and the HTML5 engine', function () {
+    var src = { MediaStreams: [
+        stream(1, 'eng', 'flac', 6, { IsDefault: true }),
+        stream(2, 'eng', 'ac3', 6)
+    ] };
+    prefs.audioLanguage = 'eng';
+    assert.strictEqual(AudioPrefs.preferredStream({ Id: 'm1' }, src, { surround: true }).Index, 2);
+    assert.strictEqual(AudioPrefs.preferredStream({ Id: 'm1' }, src, { flac: true }).Index, 1);
+    assert.strictEqual(AudioPrefs.preferredStream({ Id: 'm1' }, src, { html5: true }).Index, 1,
+        'HTML5 keeps server negotiation instead of assuming AVPlay audio support');
+    prefs = {};
+});
+
+test('a saved track is restored only for the same item and media source', function () {
+    var item = { Id: 'e1', Type: 'Episode', SeriesId: 's1' };
+    var src = { Id: 'source1', MediaStreams: [
+        stream(1, 'eng', 'truehd', 6),
+        stream(2, 'eng', 'ac3', 6)
+    ] };
+    AudioPrefs.saveChoice(item, src.MediaStreams[0], src);
+    assert.strictEqual(AudioPrefs.preferredStream(item, src, { surround: true }).Index, 1,
+        'an explicit TrueHD choice beats automatic compatibility selection');
+    AudioPrefs.saveChoice(item, src.MediaStreams[1], src);
+    assert.strictEqual(AudioPrefs.preferredStream(item, src).Index, 2,
+        'the exact AC3 track survives replay, not just its language');
+    AudioPrefs.saveChoice(item, src.MediaStreams[0], src);
+    assert.strictEqual(AudioPrefs.preferredStream({ Id: 'e2', Type: 'Episode', SeriesId: 's1' },
+        src, { surround: true }).Index, 2, 'another episode inherits the language, not the stream index');
+    AudioPrefs.saveChoice(item, src.MediaStreams[1], src);
+    assert.strictEqual(AudioPrefs.preferredStream(item, {
+        Id: 'source2', MediaStreams: src.MediaStreams
+    }).Index, 1, 'a different media source cannot reuse a saved index');
+    src.MediaStreams.splice(1, 1);
+    assert.strictEqual(AudioPrefs.preferredStream(item, src).Index, 1,
+        'a missing remembered track falls back to the saved language');
+    prefs = {};
+});
+
 test('a remembered language beats the Settings one, and Settings applies otherwise', function () {
     var item = { Id: 'm1', Type: 'Movie' };
     var src = { MediaStreams: [stream(1, 'eng', 'ac3', 6), stream(2, 'jpn', 'aac', 2)] };

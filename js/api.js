@@ -690,7 +690,9 @@
                 IsPlayback: true,
                 AutoOpenLiveStream: true,
                 MaxStreamingBitrate: bitrateCap(opts.maxBitrate),
-                EnableDirectPlay: !forceTranscode,
+                /* An audio restart may need server-side track selection, not
+                   a video encode. Keep the profile and direct stream intact. */
+                EnableDirectPlay: !forceTranscode && opts.disableDirectPlay !== true,
                 EnableDirectStream: !forceTranscode,
                 EnableTranscoding: true,
                 DeviceProfile: deviceProfile(forceTranscode, opts.maxBitrate, {
@@ -743,6 +745,7 @@
                 return Api.playbackInfo(itemId, {
                     startTicks: opts.startTicks || 0,
                     forceTranscode: forceTranscode,
+                    disableDirectPlay: opts.disableDirectPlay,
                     maxBitrate: opts.maxBitrate,
                     surround: opts.surround,
                     hevc: hevc,
