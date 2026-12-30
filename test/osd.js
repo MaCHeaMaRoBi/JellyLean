@@ -135,6 +135,17 @@ check('video-error fallback preserves the selected source and audio',
     restart && restart.forceTranscode === true && restart.retriedTranscode === true &&
     restart.audioIndex === 1 && restart.mediaSourceId === 'source');
 
+renderAudio({ playMethod: 'Transcode', allowVideoFallback: true, audioIndex: 2 });
+w.Player.emit('error', 'HEVC HLS rejected');
+check('HEVC HLS gets one full-video fallback while retaining the English audio choice',
+    restart && restart.forceTranscode === true && restart.retriedTranscode === true && restart.audioIndex === 2);
+
+var failedPlayback = 0;
+w.App.back = function () { failedPlayback++; };
+renderAudio({ playMethod: 'Transcode', allowVideoFallback: true, retriedTranscode: true });
+w.Player.emit('error', 'fallback rejected');
+check('a rejected HLS fallback cannot loop', restart === null && failedPlayback === 1);
+
 /* AVPlay may omit TrueHD from its native track list, so an index mapping
    failure must request server-side track selection rather than loop. */
 w.Player = Object.create(w.Player);

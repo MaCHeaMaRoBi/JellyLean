@@ -465,6 +465,7 @@
                 watchTranscodeOutput(App.lastPlayback, result.url);
             }
 
+            var output = result.method === 'Transcode' ? Api.transcodeInfo(result.url) : null;
             go('player', {
                 item: item,
                 source: result.source,
@@ -475,6 +476,8 @@
                 subtitleIndex: result.subtitleIndex,
                 audioIndex: result.audioIndex !== undefined ? result.audioIndex : opts.audioIndex,
                 audioInPlace: !!result.audioInPlace,
+                allowVideoFallback: !forceTranscode && !(result.subtitleIndex >= 0) &&
+                    hevc && !!output && /^(hevc|h265)$/i.test(output.videoCodec),
                 retriedTranscode: !!opts.retriedTranscode
             });
             pendingItemId = null;

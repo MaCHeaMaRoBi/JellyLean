@@ -324,9 +324,14 @@ the 4K option) through `maxWidth`/`maxHeight`, because Jellyfin otherwise derive
 the resolution from the bitrate. A direct stream that errors, or reports no frames for 12 seconds,
 is retried once through HLS.
 
-Audio-only restarts disable static direct play without disabling direct stream,
-so Jellyfin can remux/copy compatible video instead of always re-encoding it.
-This also applies when AVPlay confirms it dropped every audio track.
+Audio-only restarts disable static direct play without disabling video copy.
+Jellyfin normally uses HLS for these requests. With the HEVC opt-in, the TS-HLS
+profile accepts HEVC as well as H.264, so compatible 4K HDR video can be copied
+while the server selects another soundtrack or converts unsupported audio.
+For example, English AC3 can be copied; TrueHD can become AC3 without a video
+encode. HEVC-capable HLS that the TV rejects gets one full H.264 video fallback,
+retaining the selected audio. An HLS URL alone does not prove video is being copied.
+The same audio-only restart handles AVPlay confirming it dropped every audio track.
 Automatic language selection on AVPlay prefers decodable non-commentary audio.
 A language-tagged track choice is kept for the same item and media source;
 other episodes inherit only its language. Force transcoding, video-error fallbacks,

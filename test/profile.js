@@ -200,8 +200,18 @@ test('FLAC is claimed only when asked for', function () {
     assert.ok(cap.Codec.indexOf('flac') !== -1, 'the channel cap covers FLAC too');
 });
 
-test('transcoding output stays H.264 whatever direct play allows', function () {
-    assert.strictEqual(hls(Api.deviceProfile(false, 0, { hevc: true })).VideoCodec, 'h264');
+test('HEVC opt-in permits video copy through TS-HLS, retaining H.264 as a fallback', function () {
+    var output = hls(Api.deviceProfile(false, 0, { hevc: true, uhd: true }));
+    assert.strictEqual(output.Container, 'ts');
+    assert.deepStrictEqual(codecs(output.VideoCodec), ['hevc', 'h264']);
+    assert.strictEqual(output.AudioCodec, 'ac3,eac3,aac');
+    assert.strictEqual(hls(Api.deviceProfile(false, 0, { hevc: true, surround: false })).AudioCodec, 'aac');
+});
+
+test('default, HTML5 and forced-video fallback HLS profiles remain H.264-only', function () {
+    assert.strictEqual(hls(Api.deviceProfile(false, 0)).VideoCodec, 'h264');
+    assert.strictEqual(hls(Api.deviceProfile(false, 0, { hevc: true, html5: true })).VideoCodec, 'h264');
+    assert.strictEqual(hls(Api.deviceProfile(true, 0, { hevc: true, uhd: true })).VideoCodec, 'h264');
 });
 
 test('H.264 is held to 1920x1080, 8 bit, level 4.1', function () {

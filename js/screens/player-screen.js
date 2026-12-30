@@ -841,13 +841,11 @@
         App.back();
     }
 
-    /* Direct play is a negotiation, not a promise: the server can say
-       "SupportsDirectPlay" for a stream this TV then refuses to decode. Rather
-       than showing a black screen, reopen the same position through the
-       server's HLS transcoder once. */
+    /* AVPlay can reject direct play or HEVC-capable HLS despite negotiation.
+       Retry once with video copy disabled, retaining the chosen soundtrack. */
     function retryWithTranscode(reason, message) {
         if (!session || session.stopping) return;
-        if (session.playMethod === 'Transcode' || session.retriedTranscode) {
+        if ((session.playMethod === 'Transcode' && !session.allowVideoFallback) || session.retriedTranscode) {
             failPlayback(reason);
             return;
         }
@@ -858,7 +856,7 @@
 
         session.stopping = true;
         teardown();
-        U.toast(message || 'Direct play failed, switching to server transcoding\u2026');
+        U.toast(message || 'Playback failed, switching to video transcoding\u2026');
         App.playItem(item, {
             startMs: resume,
             forceTranscode: true,
@@ -872,7 +870,7 @@
 
     function onError(message) {
         if (!session || session.stopping) return;
-        if (session.retriedTranscode || session.playMethod === 'Transcode') {
+        if (session.retriedTranscode || (session.playMethod === 'Transcode' && !session.allowVideoFallback)) {
             failPlayback(message || 'unknown');
             return;
         }
@@ -881,7 +879,7 @@
 
     function onStalled() {
         if (!session || session.stopping) return;
-        retryWithTranscode('no video decoded from direct play');
+        retryWithTranscode('no video decoded');
     }
 
     /* --------------------------------------------------------- subtitles */
@@ -1838,6 +1836,7 @@
                 audioCheckTimer: null,
                 url: params.url,
                 playMethod: params.playMethod || 'DirectPlay',
+                allowVideoFallback: !!params.allowVideoFallback,
                 retriedTranscode: !!params.retriedTranscode,
                 playSessionId: params.playSessionId || '',
                 startMs: params.startMs || 0,
