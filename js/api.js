@@ -309,7 +309,10 @@
                        DTS/TrueHD become 5.1 AC3 instead of stereo AAC. AAC
                        stays in the list as the fallback the server can
                        always produce. Stereo mode asks for AAC alone. */
-                    Container: 'ts', Type: 'Video', VideoCodec: 'h264',
+                    /* Jellyfin normally routes audio-only restarts through
+                       HLS, so the HEVC opt-in must apply here as well.
+                       A forced video fallback remains H.264-only. */
+                    Container: 'ts', Type: 'Video', VideoCodec: hevc && !forceTranscode ? 'hevc,h264' : 'h264',
                     AudioCodec: surround ? 'ac3,eac3,aac' : 'aac',
                     Protocol: 'hls', Context: 'Streaming',
                     MaxAudioChannels: surround ? '6' : '2',
@@ -690,9 +693,12 @@
                 IsPlayback: true,
                 AutoOpenLiveStream: true,
                 MaxStreamingBitrate: bitrateCap(opts.maxBitrate),
-                EnableDirectPlay: !forceTranscode,
+                /* An audio restart may need server-side track selection, not
+                   a video encode. Keep the profile and direct stream intact. */
+                EnableDirectPlay: !forceTranscode && opts.disableDirectPlay !== true,
                 EnableDirectStream: !forceTranscode,
                 EnableTranscoding: true,
+                AllowVideoStreamCopy: !forceTranscode,
                 DeviceProfile: deviceProfile(forceTranscode, opts.maxBitrate, {
                     surround: opts.surround,
                     hevc: opts.hevc,
@@ -743,6 +749,7 @@
                 return Api.playbackInfo(itemId, {
                     startTicks: opts.startTicks || 0,
                     forceTranscode: forceTranscode,
+                    disableDirectPlay: opts.disableDirectPlay,
                     maxBitrate: opts.maxBitrate,
                     surround: opts.surround,
                     hevc: hevc,
