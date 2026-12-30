@@ -297,14 +297,21 @@
     /* Start in the viewer's language. Direct play always opens the container's
        default track, so a different one has to be selected afterwards (AVPlay
        can do that itself for tracks the TV decodes) or negotiated up front (a
-       transcode takes AudioStreamIndex). Nothing is done when the viewer picked
-       a track explicitly, has no preference, or the file lacks the language. */
+       server stream takes AudioStreamIndex). Nothing is done when the viewer has
+       no preference or the file lacks the language. Explicit tracks still
+       need to be applied inside AVPlay when the server chooses direct play. */
     function chooseStartAudio(item, opts, result, base) {
-        if (opts.audioIndex !== undefined && opts.audioIndex !== null) return result;
         if (!result || !result.source || !global.AudioPrefs) return result;
 
-        var want = AudioPrefs.preferredStream(item, result.source);
+        var explicit = opts.audioIndex !== undefined && opts.audioIndex !== null;
+        var want = explicit ? AudioPrefs.pick(result.source, opts.audioIndex)
+            : AudioPrefs.preferredStream(item, result.source, {
+                surround: base.surround,
+                flac: base.flac,
+                html5: Player.mode !== 'avplay'
+            });
         if (!want) return result;
+        if (explicit && want.Index !== opts.audioIndex) return result;
 
         if (result.method === 'DirectPlay') {
             if (Player.mode === 'avplay' && AudioPrefs.directPlayable(want, base.surround, base.flac)) {
@@ -312,7 +319,9 @@
                 result.audioInPlace = true;
                 return result;
             }
-        } else {
+        }
+        if (explicit) return result;
+        if (result.method !== 'DirectPlay') {
             var current = result.source.DefaultAudioStreamIndex;
             var have = AudioPrefs.pick(result.source, current);
             if (have && have.Index === want.Index) return result;
@@ -322,7 +331,8 @@
            the first one only when it actually came back. */
         return Api.negotiate(item.Id, {
             startTicks: base.startTicks,
-            forceTranscode: true,
+            forceTranscode: base.forceTranscode || result.subtitleIndex >= 0,
+            disableDirectPlay: true,
             maxBitrate: base.maxBitrate,
             surround: base.surround,
             hevc: base.hevc,
@@ -385,6 +395,7 @@
         return Api.negotiate(item.Id, {
             startTicks: startTicks,
             forceTranscode: forceTranscode,
+            disableDirectPlay: opts.disableDirectPlay,
             maxBitrate: maxBitrate,
             surround: surround,
             hevc: hevc,
@@ -436,6 +447,7 @@
         }).then(function (result) {
             return chooseStartAudio(item, opts, result, {
                 startTicks: startTicks,
+                forceTranscode: forceTranscode,
                 maxBitrate: maxBitrate,
                 surround: surround,
                 hevc: hevc,
@@ -453,6 +465,7 @@
                 watchTranscodeOutput(App.lastPlayback, result.url);
             }
 
+            var output = result.method === 'Transcode' ? Api.transcodeInfo(result.url) : null;
             go('player', {
                 item: item,
                 source: result.source,
@@ -463,6 +476,8 @@
                 subtitleIndex: result.subtitleIndex,
                 audioIndex: result.audioIndex !== undefined ? result.audioIndex : opts.audioIndex,
                 audioInPlace: !!result.audioInPlace,
+                allowVideoFallback: !forceTranscode && !(result.subtitleIndex >= 0) &&
+                    hevc && !!output && /^(hevc|h265)$/i.test(output.videoCodec),
                 retriedTranscode: !!opts.retriedTranscode
             });
             pendingItemId = null;

@@ -322,9 +322,20 @@ raises that ceiling to 3840x2160 and the codec levels to 5.1 (H.264 and HEVC) fo
 4K panels. Transcoded streams are uncapped but pinned to 1920x1080 (3840x2160 with
 the 4K option) through `maxWidth`/`maxHeight`, because Jellyfin otherwise derives
 the resolution from the bitrate. A direct stream that errors, or reports no frames for 12 seconds,
-is retried once through HLS, and so is a direct play where the file has audio but
-AVPlay lists no audio track (the TV dropped a track it cannot decode, so the
-picture would play in silence).
+is retried once through HLS.
+
+Audio-only restarts disable static direct play without disabling video copy.
+Jellyfin normally uses HLS for these requests. With the HEVC opt-in, the TS-HLS
+profile accepts HEVC as well as H.264, so compatible 4K HDR video can be copied
+while the server selects another soundtrack or converts unsupported audio.
+For example, English AC3 can be copied; TrueHD can become AC3 without a video
+encode. HEVC-capable HLS that the TV rejects gets one full H.264 video fallback,
+retaining the selected audio. An HLS URL alone does not prove video is being copied.
+The same audio-only restart handles AVPlay confirming it dropped every audio track.
+Automatic language selection on AVPlay prefers decodable non-commentary audio.
+A language-tagged track choice is kept for the same item and media source;
+other episodes inherit only its language. Force transcoding, video-error fallbacks,
+and image-subtitle burn-in still require the existing conversion path.
 
 **Subtitles.** Text tracks are fetched as WebVTT and drawn over the video, so an
 embedded `subrip` track does not force a transcode. Subtitle parameters are

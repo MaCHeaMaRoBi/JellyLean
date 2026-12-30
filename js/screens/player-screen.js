@@ -841,33 +841,36 @@
         App.back();
     }
 
-    /* Direct play is a negotiation, not a promise: the server can say
-       "SupportsDirectPlay" for a stream this TV then refuses to decode. Rather
-       than showing a black screen, reopen the same position through the
-       server's HLS transcoder once. */
+    /* AVPlay can reject direct play or HEVC-capable HLS despite negotiation.
+       Retry once with video copy disabled, retaining the chosen soundtrack. */
     function retryWithTranscode(reason, message) {
         if (!session || session.stopping) return;
-        if (session.playMethod === 'Transcode' || session.retriedTranscode) {
+        if ((session.playMethod === 'Transcode' && !session.allowVideoFallback) || session.retriedTranscode) {
             failPlayback(reason);
             return;
         }
 
-        var item = session.item;
+        var current = session;
+        var item = current.item;
         var resume = Player.getPosition() || session.startMs || 0;
 
         session.stopping = true;
         teardown();
-        U.toast(message || 'Direct play failed, switching to server transcoding\u2026');
+        U.toast(message || 'Playback failed, switching to video transcoding\u2026');
         App.playItem(item, {
             startMs: resume,
             forceTranscode: true,
-            retriedTranscode: true
+            retriedTranscode: true,
+            audioIndex: restartAudioIndex(current),
+            subtitleIndex: current.burnedSubtitleIndex >= 0 ? current.burnedSubtitleIndex : undefined,
+            mediaSourceId: current.source ? current.source.Id : undefined,
+            fromGroup: SyncPlay.isEnabled()
         }).catch(function () { /* App.playItem already reports it */ });
     }
 
     function onError(message) {
         if (!session || session.stopping) return;
-        if (session.retriedTranscode || session.playMethod === 'Transcode') {
+        if (session.retriedTranscode || (session.playMethod === 'Transcode' && !session.allowVideoFallback)) {
             failPlayback(message || 'unknown');
             return;
         }
@@ -876,7 +879,7 @@
 
     function onStalled() {
         if (!session || session.stopping) return;
-        retryWithTranscode('no video decoded from direct play');
+        retryWithTranscode('no video decoded');
     }
 
     /* --------------------------------------------------------- subtitles */
@@ -1380,6 +1383,16 @@
         return Store.pref('audioOutput', 'surround') !== 'stereo';
     }
 
+    /* A displayed container default is not a confirmed selection. Preserve a
+       client choice or the server's selected index; otherwise let it choose. */
+    function restartAudioIndex(current) {
+        var index = current.audioIndex;
+        if (index === undefined || index === null) {
+            index = current.source ? current.source.DefaultAudioStreamIndex : undefined;
+        }
+        return index !== undefined && index !== null && index >= 0 ? index : undefined;
+    }
+
     /* Switch to `stream` on the stream that is already open. Possible only on
        a direct play, where AVPlay itself decodes the file: the track must be
        one the TV can decode, and AVPlay's own track list must line up with the
@@ -1396,6 +1409,7 @@
         if (target < 0 || !Player.selectAudioTrack(target)) return false;
 
         session.audioStream = stream;
+        session.audioIndex = stream.Index;
         if (session.infoOpen) paintInfo();
         return true;
     }
@@ -1412,12 +1426,15 @@
         current.stopping = true;
         teardown();
 
-        U.toast('Switching audio to ' + PlayerAudio.trackName(stream) + '\u2026');
+        U.toast(stream ? 'Switching audio to ' + PlayerAudio.trackName(stream) + '\u2026'
+            : 'No sound from direct play, asking the server to handle audio\u2026');
 
         App.playItem(item, {
             startMs: position,
-            forceTranscode: true,
-            audioIndex: stream.Index,
+            forceTranscode: Store.pref('forceTranscode', false) || current.retriedTranscode || burned !== undefined,
+            disableDirectPlay: true,
+            retriedTranscode: current.retriedTranscode,
+            audioIndex: stream ? stream.Index : restartAudioIndex(current),
             subtitleIndex: burned,
             mediaSourceId: sourceId,
             fromGroup: SyncPlay.isEnabled()
@@ -1434,7 +1451,7 @@
 
         /* Remember the language for this movie or series, whichever way the
            switch happens, so the next episode starts in it. */
-        AudioPrefs.saveChoice(session.item, stream);
+        AudioPrefs.saveChoice(session.item, stream, session.source);
 
         if (switchAudioInPlace(stream)) {
             PlayerAudio.close(true);
@@ -1462,8 +1479,9 @@
     /* AVPlay drops an audio track it cannot decode without any error, which
        is how a file direct-plays with picture and no sound. The track list it
        reports is the only evidence, so when the file has audio and AVPlay lists
-       none, reopen through the server's transcoder. Skipped whenever the list
-       is missing or not a real listing, so a quirk cannot cause a restart. */
+       none, ask the server to handle audio while keeping video-copy eligible.
+       Skipped whenever the list is missing or not a real listing, so a quirk
+       cannot cause a restart. */
     function checkAudioDecoded() {
         if (!session || session.stopping || session.playMethod !== 'DirectPlay') return;
         if (session.retriedTranscode || Player.mode !== 'avplay') return;
@@ -1472,7 +1490,7 @@
         var info = Player.getAudioTracks();
         if (!info || !info.trusted || info.tracks.length) return;
 
-        retryWithTranscode('the TV found no audio it can decode', 'No sound from direct play, switching to server transcoding\u2026');
+        restartWithAudio();
     }
 
     /* ------------------------------------------------------------- remote */
@@ -1813,10 +1831,12 @@
                 item: item,
                 source: params.source || null,
                 audioStream: AudioPrefs.pick(params.source, params.audioIndex),
+                audioIndex: params.audioIndex,
                 audioInPlace: !!params.audioInPlace,
                 audioCheckTimer: null,
                 url: params.url,
                 playMethod: params.playMethod || 'DirectPlay',
+                allowVideoFallback: !!params.allowVideoFallback,
                 retriedTranscode: !!params.retriedTranscode,
                 playSessionId: params.playSessionId || '',
                 startMs: params.startMs || 0,

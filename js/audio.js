@@ -101,9 +101,9 @@
             String(stream.Title || '') + ' ' + String(stream.DisplayTitle || ''));
     }
 
-    /* The best track in `code`'s language: not a commentary, flagged default
-       first, then the most channels. null when the file has none in it. */
-    function bestInLanguage(source, code) {
+    /* Avoid commentary first, then prefer decodable audio when AVPlay's
+       features are known, then default status and channel count. */
+    function bestInLanguage(source, code, features) {
         var want = canon(code);
         if (!want) return null;
 
@@ -118,6 +118,14 @@
             if (isCommentary(a) !== isCommentary(b)) {
                 if (isCommentary(a)) best = b;
                 continue;
+            }
+            if (features && !features.html5) {
+                var aDirect = directPlayable(a, features.surround, features.flac);
+                var bDirect = directPlayable(b, features.surround, features.flac);
+                if (aDirect !== bDirect) {
+                    if (bDirect) best = b;
+                    continue;
+                }
             }
             if (!!a.IsDefault !== !!b.IsDefault) {
                 if (b.IsDefault) best = b;
@@ -138,14 +146,14 @@
         return item.Id ? 'item:' + item.Id : '';
     }
 
-    function savedLanguage(item) {
+    function savedChoice(item) {
         var key = choiceKey(item);
-        if (!key || !global.Store) return '';
+        if (!key || !global.Store) return null;
         var choices = global.Store.pref('audioChoices', {});
-        return choices && choices[key] ? canon(choices[key].language) : '';
+        return choices && choices[key] ? choices[key] : null;
     }
 
-    function saveChoice(item, stream) {
+    function saveChoice(item, stream, source) {
         var key = choiceKey(item);
         if (!key || !global.Store || !stream) return;
 
@@ -155,8 +163,14 @@
 
         /* A track with no language tag cannot be matched on the next episode,
            so it clears the memory instead of pinning a stale language. */
-        if (language) choices[key] = { language: language };
-        else delete choices[key];
+        if (language) {
+            choices[key] = { language: language };
+            if (source && source.Id && item.Id) {
+                choices[key].itemId = item.Id;
+                choices[key].sourceId = source.Id;
+                choices[key].index = stream.Index;
+            }
+        } else delete choices[key];
         global.Store.setPref('audioChoices', choices);
     }
 
@@ -164,11 +178,18 @@
         return global.Store ? canon(global.Store.pref('audioLanguage', '')) : '';
     }
 
-    /* The track to start with: this title's remembered language, else the
-       Settings language. null leaves the choice to the server and container. */
-    function preferredStream(item, source) {
-        var language = savedLanguage(item) || globalLanguage();
-        return language ? bestInLanguage(source, language) : null;
+    /* Keep an explicit track on replay, but only inherit its language on a
+       different episode or source: their stream indexes need not match. */
+    function preferredStream(item, source, features) {
+        var saved = savedChoice(item);
+        var language = (saved && canon(saved.language)) || globalLanguage();
+        if (saved && item && source && saved.itemId === item.Id && saved.sourceId === source.Id) {
+            var list = streams(source);
+            for (var i = 0; i < list.length; i++) {
+                if (list[i].Index === saved.index && canon(list[i].Language) === language) return list[i];
+            }
+        }
+        return language ? bestInLanguage(source, language, features) : null;
     }
 
     /* --------------------------------------------------------------- AVPlay */
