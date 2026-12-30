@@ -157,6 +157,9 @@ renderAudio();
 chooseAc3();
 check('a supported native audio switch still avoids a restart',
     nativeTrack === 9 && restart === null);
+w.Player.emit('error', 'decoder failed');
+check('video-error recovery keeps a successful native audio choice',
+    restart && restart.audioIndex === 2);
 
 w.Player.getAudioTracks = function () { return { trusted: true, tracks: [] }; };
 renderAudio();
@@ -165,6 +168,30 @@ advance(2500);
 check('confirmed missing audio requests server audio handling without forcing video conversion',
     restart && restart.disableDirectPlay === true && restart.forceTranscode === false &&
     restart.audioIndex === 1);
+
+var serverSource = JSON.parse(JSON.stringify(source));
+serverSource.DefaultAudioStreamIndex = 2;
+serverSource.MediaStreams[1].IsDefault = true;
+serverSource.MediaStreams[2].Language = 'ita';
+[
+    { name: 'the server-selected track rather than the container default', source: serverSource, want: 2 },
+    { name: 'an explicit choice over the server-selected track', source: serverSource, index: 1, want: 1 },
+    { name: 'server audio selection when no selected index is available', source: source, want: undefined },
+    { name: 'server audio selection when the selected index is null',
+        source: Object.assign({}, serverSource, { DefaultAudioStreamIndex: null }), want: undefined }
+].forEach(function (choice) {
+    renderAudio({ source: choice.source, audioIndex: choice.index });
+    w.Player.emit('error', 'decoder failed');
+    check('video-error recovery preserves ' + choice.name,
+        restart && restart.audioIndex === choice.want && restart.forceTranscode === true);
+
+    renderAudio({ source: choice.source, audioIndex: choice.index });
+    w.Player.emit('ready');
+    advance(2500);
+    check('missing-audio recovery preserves ' + choice.name,
+        restart && restart.audioIndex === choice.want && restart.disableDirectPlay === true &&
+        restart.forceTranscode === false);
+});
 
 renderAudio({ playMethod: 'DirectStream' });
 w.Player.emit('ready');

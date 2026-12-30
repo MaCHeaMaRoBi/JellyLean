@@ -863,7 +863,7 @@
             startMs: resume,
             forceTranscode: true,
             retriedTranscode: true,
-            audioIndex: current.audioStream ? current.audioStream.Index : undefined,
+            audioIndex: restartAudioIndex(current),
             subtitleIndex: current.burnedSubtitleIndex >= 0 ? current.burnedSubtitleIndex : undefined,
             mediaSourceId: current.source ? current.source.Id : undefined,
             fromGroup: SyncPlay.isEnabled()
@@ -1385,6 +1385,16 @@
         return Store.pref('audioOutput', 'surround') !== 'stereo';
     }
 
+    /* A displayed container default is not a confirmed selection. Preserve a
+       client choice or the server's selected index; otherwise let it choose. */
+    function restartAudioIndex(current) {
+        var index = current.audioIndex;
+        if (index === undefined || index === null) {
+            index = current.source ? current.source.DefaultAudioStreamIndex : undefined;
+        }
+        return index !== undefined && index !== null && index >= 0 ? index : undefined;
+    }
+
     /* Switch to `stream` on the stream that is already open. Possible only on
        a direct play, where AVPlay itself decodes the file: the track must be
        one the TV can decode, and AVPlay's own track list must line up with the
@@ -1401,6 +1411,7 @@
         if (target < 0 || !Player.selectAudioTrack(target)) return false;
 
         session.audioStream = stream;
+        session.audioIndex = stream.Index;
         if (session.infoOpen) paintInfo();
         return true;
     }
@@ -1417,14 +1428,15 @@
         current.stopping = true;
         teardown();
 
-        U.toast('Switching audio to ' + PlayerAudio.trackName(stream) + '\u2026');
+        U.toast(stream ? 'Switching audio to ' + PlayerAudio.trackName(stream) + '\u2026'
+            : 'No sound from direct play, asking the server to handle audio\u2026');
 
         App.playItem(item, {
             startMs: position,
             forceTranscode: Store.pref('forceTranscode', false) || current.retriedTranscode || burned !== undefined,
             disableDirectPlay: true,
             retriedTranscode: current.retriedTranscode,
-            audioIndex: stream.Index,
+            audioIndex: stream ? stream.Index : restartAudioIndex(current),
             subtitleIndex: burned,
             mediaSourceId: sourceId,
             fromGroup: SyncPlay.isEnabled()
@@ -1480,7 +1492,7 @@
         var info = Player.getAudioTracks();
         if (!info || !info.trusted || info.tracks.length) return;
 
-        restartWithAudio(session.audioStream);
+        restartWithAudio();
     }
 
     /* ------------------------------------------------------------- remote */
@@ -1821,6 +1833,7 @@
                 item: item,
                 source: params.source || null,
                 audioStream: AudioPrefs.pick(params.source, params.audioIndex),
+                audioIndex: params.audioIndex,
                 audioInPlace: !!params.audioInPlace,
                 audioCheckTimer: null,
                 url: params.url,
