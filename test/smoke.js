@@ -743,10 +743,22 @@ async function main() {
            finish playback and close the screen mid-test. */
         await evaluate("Player.seekTo(7000); true");
         await waitFor("document.querySelector('#skipBar').classList.contains('hidden')", 'skip bar hidden');
+        await press('ArrowDown', 40);
+        check('timeline is visibly highlighted in seek mode', await evaluate(
+            "document.querySelector('#progressTrack').classList.contains('seek-active') && " +
+            "getComputedStyle(document.querySelector('#progressHead')).boxShadow !== 'none' && " +
+            "document.querySelector('#osdHint').textContent.indexOf('10s') >= 0"));
 
         await press('ArrowUp', 38);
         await waitFor("document.activeElement.classList.contains('osd-btn-play')", 'play control focused');
-        check('up focuses the control row', true);
+        check('up focuses the control row and removes the seek highlight', await evaluate(
+            "!document.querySelector('#progressTrack').classList.contains('seek-active') && " +
+            "getComputedStyle(document.querySelector('#progressHead')).boxShadow === 'none'"));
+        await press('ArrowDown', 40);
+        check('down restores the timeline highlight', await evaluate(
+            "document.querySelector('#progressTrack').classList.contains('seek-active')"));
+        await press('ArrowUp', 38);
+        await waitFor("document.activeElement.classList.contains('osd-btn-play')", 'play control refocused');
 
         await press('ArrowRight', 39);
         await waitFor("document.activeElement.classList.contains('osd-btn-forward')", 'forward focused');

@@ -61,19 +61,23 @@ w.Screens.player.render(w.document.body, {
 
 var osd = w.document.getElementById('osd');
 var info = w.document.getElementById('playbackInfo');
+var track = w.document.getElementById('progressTrack');
+var hint = w.document.getElementById('osdHint');
 function key(code) {
     w.document.dispatchEvent(new w.KeyboardEvent('keydown', { keyCode: code, which: code, bubbles: true, cancelable: true }));
 }
 function faded() { return osd.classList.contains('faded'); }
 function inOsd() { var a = w.document.activeElement; return !!a && osd.contains(a); }
+function seekActive() { return track.classList.contains('seek-active'); }
 
 var failures = 0;
 function check(name, ok) { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failures++; }
 
 /* 1. idle OSD fades */
 check('visible right after opening', !faded());
+check('timeline indicates seek mode with the seek hint', seekActive() && hint.textContent.indexOf('\u221210s') >= 0);
 advance(5200);
-check('fades after idle', faded());
+check('fades after idle without a seek highlight', faded() && !seekActive());
 
 /* 2. info panel must not pin the OSD */
 key(457); /* INFO */
@@ -85,9 +89,14 @@ check('OSD and info panel both gone after the info delay', faded() && info.class
 
 /* 3. a focused control must not pin the OSD */
 key(38); /* UP -> focus controls */
-check('UP focuses a control', inOsd() && !faded());
+check('UP focuses a control and changes the hint', inOsd() && !faded() && !seekActive() &&
+    hint.textContent.indexOf('Controls') >= 0 && hint.textContent.indexOf('Timeline') >= 0);
+key(40);
+check('DOWN returns to the highlighted timeline', !inOsd() && seekActive() &&
+    hint.textContent.indexOf('\u221210s') >= 0);
+key(38);
 advance(5200);
-check('OSD fades even with a control focused', faded());
+check('OSD fades even with a control focused', faded() && !seekActive());
 check('focus leaves the hidden controls', !inOsd());
 
 var paused = false, pauses = 0, resumes = 0, seekTarget = 0;
@@ -141,22 +150,33 @@ key(412);
 check('rewind seeks 30 seconds and says so', seekTarget === 30000 &&
     w.document.getElementById('osdCenterLabel').textContent === '-30 seconds');
 key(39);
-check('arrow seek retains the 10-second feedback', seekTarget === 70000 &&
+check('arrow seek reveals the seek highlight and retains 10-second feedback', seekActive() && seekTarget === 70000 &&
     w.document.getElementById('osdCenterLabel').textContent === '+10 seconds');
+
+var skipBar = w.document.getElementById('skipBar');
+var skipButton = w.document.getElementById('skipBtn');
+skipBar.classList.remove('hidden');
+key(38);
+check('Skip focus hides the seek highlight', w.document.activeElement === skipButton &&
+    !seekActive() && hint.textContent.indexOf('OK Skip') >= 0);
+seekTarget = 0;
+key(39);
+check('leaving Skip highlights the timeline without seeking', seekActive() && seekTarget === 0);
+skipBar.classList.add('hidden');
 
 var quality = w.document.getElementById('qualityPanel');
 w.document.querySelector('.osd-btn-quality').click();
 check('Quality opens with a focused row', !quality.classList.contains('hidden') &&
-    quality.contains(w.document.activeElement));
+    quality.contains(w.document.activeElement) && !seekActive() && hint.textContent === '');
 advance(5000);
 check('Quality remains open and focused after 5 seconds', !faded() &&
     !quality.classList.contains('hidden') && quality.contains(w.document.activeElement));
 advance(16000);
 check('Quality closes and releases focus when the picker timeout expires', faded() &&
-    quality.classList.contains('hidden') && !inOsd());
+    quality.classList.contains('hidden') && !inOsd() && !seekActive());
 seekTarget = 0;
 key(39);
-check('seeking works after Quality fades', seekTarget === 70000 && !faded());
+check('seeking restores the highlight after Quality fades', seekTarget === 70000 && !faded() && seekActive());
 
 console.log(failures ? 'FAIL' : 'PASS');
 process.exit(failures ? 1 : 0);

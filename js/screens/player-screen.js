@@ -76,10 +76,32 @@
         return FADE_MS;
     }
 
+    function paintNavigation(active) {
+        if (!session || !els || !els.track || !els.hint) return;
+        active = active || document.activeElement;
+        var picker = session.audioOpen || session.subtitleOpen || session.qualityOpen;
+        var control = active && els.buttons.contains(active);
+        var skip = active === els.skipBtn;
+        var seeking = !session.fading && !osd.classList.contains('faded') &&
+            !picker && !control && !skip;
+        els.track.classList[seeking ? 'add' : 'remove']('seek-active');
+
+        if (picker) els.hint.textContent = '';
+        else if (control) els.hint.textContent = '\u2190\u2192 Controls \u00b7 OK Select \u00b7 \u2193 Timeline \u00b7 BACK Exit';
+        else if (skip) els.hint.textContent = 'OK Skip \u00b7 \u2190\u2192 Timeline \u00b7 \u2193 Controls \u00b7 BACK Exit';
+        else els.hint.textContent = '\u2190 \u221210s \u00b7 +10s \u2192 \u00b7 OK Play/Pause \u00b7 \u2191 ' +
+            (els.skipBar.classList.contains('hidden') ? 'Controls' : 'Skip') + ' \u00b7 BACK Exit';
+    }
+
+    function onNavigationFocus(event) {
+        paintNavigation(event.type === 'focus' ? event.target : (event.relatedTarget || document.body));
+    }
+
     function showOsd() {
         if (!session || session.fading) return;
         osd.classList.remove('faded');
         setOsdUp(true);
+        paintNavigation();
         if (session.fadeTimer) clearTimeout(session.fadeTimer);
         session.fadeTimer = setTimeout(fadeOsd, osdDelay());
     }
@@ -105,6 +127,7 @@
         if (active && active !== document.body && osd.contains(active)) active.blur();
 
         osd.classList.add('faded');
+        paintNavigation();
         setOsdUp(false);
     }
 
@@ -538,6 +561,7 @@
             session.skipVisible = false;
         }
         if (document.activeElement === els.skipBtn) els.skipBtn.blur();
+        paintNavigation();
     }
 
     function performSkip(segment) {
@@ -1664,6 +1688,11 @@
         if (current.audioCheckTimer) clearTimeout(current.audioCheckTimer);
 
         document.removeEventListener('keydown', onKeyDown, true);
+        if (osd) {
+            osd.removeEventListener('focus', onNavigationFocus, true);
+            osd.removeEventListener('blur', onNavigationFocus, true);
+        }
+        if (els && els.track) els.track.classList.remove('seek-active');
 
         if (els && els.infoPanel) els.infoPanel.classList.add('hidden');
         if (els && els.subtitlePanel) els.subtitlePanel.classList.add('hidden');
@@ -1796,6 +1825,7 @@
                 current: U.$('#timeCurrent'),
                 total: U.$('#timeTotal'),
                 state: U.$('#ctlState'),
+                hint: U.$('#osdHint'),
                 buttons: U.$('#osdButtons'),
                 infoPanel: U.$('#playbackInfo'),
                 subtitlePanel: U.$('#subtitlePanel'),
@@ -1876,6 +1906,8 @@
             if (els.audioPanel) els.audioPanel.classList.add('hidden');
             if (els.qualityPanel) els.qualityPanel.classList.add('hidden');
             buildControls();
+            osd.addEventListener('focus', onNavigationFocus, true);
+            osd.addEventListener('blur', onNavigationFocus, true);
 
             paintTitle(item);
             paintBadges();
