@@ -298,8 +298,8 @@
 
                     if (startIndex === items.length || refocus) {
                         var active = document.activeElement;
-                        var onSort = active && (active === sortBtn || active === dirBtn);
-                        if (!onSort) U.focusFirst(container);
+                        var onControls = active && controls.contains(active);
+                        if (!onControls) U.focusFirst(container);
                     }
                 }).catch(function (err) {
                     if (mine !== loadToken) return;
