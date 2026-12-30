@@ -138,13 +138,13 @@ test('a seek past the end is clamped to the duration', function () {
 /* A minimal AVPlay for the direct-play start and seek behaviour. */
 function avplayHarness(opts) {
     opts = opts || {};
-    var calls = [], pos = 0, prepared = false, preTarget = 0;
+    var calls = [], pos = 0, prepared = false, preTarget = 0, listener;
     var list = function () { return { classList: { add: function () {}, remove: function () {} } }; };
     var av = {
         open: function () { calls.push(['open']); },
         setDisplayRect: function () {},
         setDisplayMethod: function () {},
-        setListener: function () {},
+        setListener: function (value) { listener = value; },
         setBufferingParam: function (group, key, value) { calls.push(['buffering', group, key, value]); },
         seekTo: function (ms, ok, err) {
             calls.push([prepared ? 'seek' : 'preseek', ms]);
@@ -171,7 +171,14 @@ function avplayHarness(opts) {
         },
         getDuration: function () { return 7200000; },
         getCurrentTime: function () { return pos; },
-        play: function () { calls.push(['play']); },
+        play: function () {
+            calls.push(['play']);
+            if (opts.syncEvents) listener.onevent('PLAYING');
+        },
+        pause: function () {
+            calls.push(['pause']);
+            if (opts.syncEvents) listener.onevent('PAUSED');
+        },
         stop: function () {},
         close: function () {}
     };
@@ -192,6 +199,20 @@ function avplayHarness(opts) {
     vm.runInContext(CODE, win);
     return { Player: win.Player, calls: calls };
 }
+
+test('AVPlay pause and resume events expose the new playback state', function () {
+    [false, true].forEach(function (syncEvents) {
+        var h = avplayHarness({ syncEvents: syncEvents }), events = [];
+        h.Player.on('paused', function () { events.push(['paused', h.Player.isPaused()]); });
+        h.Player.on('playing', function () { events.push(['playing', h.Player.isPaused()]); });
+        h.Player.open({ url: 'x' });
+        h.Player.pause();
+        h.Player.resume();
+        assert.strictEqual(JSON.stringify(events), JSON.stringify([
+            ['playing', false], ['paused', true], ['playing', false]
+        ]));
+    });
+});
 
 test('a direct-play resume tells AVPlay the place before prepare and uses a 4 s refill', function () {
     var h = avplayHarness({ taken: true });

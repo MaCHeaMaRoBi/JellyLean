@@ -71,15 +71,37 @@
     }
 
     function osdDelay() {
-        if (session.audioOpen || session.subtitleOpen) return FADE_PICKER_MS;
+        if (session.audioOpen || session.subtitleOpen || session.qualityOpen) return FADE_PICKER_MS;
         if (session.infoOpen) return FADE_INFO_MS;
         return FADE_MS;
+    }
+
+    function paintNavigation(active) {
+        if (!session || !els || !els.track || !els.hint) return;
+        active = active || document.activeElement;
+        var picker = session.audioOpen || session.subtitleOpen || session.qualityOpen;
+        var control = active && els.buttons.contains(active);
+        var skip = active === els.skipBtn;
+        var seeking = !session.fading && !osd.classList.contains('faded') &&
+            !picker && !control && !skip;
+        els.track.classList[seeking ? 'add' : 'remove']('seek-active');
+
+        if (picker) els.hint.textContent = '';
+        else if (control) els.hint.textContent = '\u2190\u2192 Controls \u00b7 OK Select \u00b7 \u2193 Timeline \u00b7 BACK Exit';
+        else if (skip) els.hint.textContent = 'OK Skip \u00b7 \u2190\u2192 Timeline \u00b7 \u2193 Controls \u00b7 BACK Exit';
+        else els.hint.textContent = '\u2190 \u221210s \u00b7 +10s \u2192 \u00b7 OK Play/Pause \u00b7 \u2191 ' +
+            (els.skipBar.classList.contains('hidden') ? 'Controls' : 'Skip') + ' \u00b7 BACK Exit';
+    }
+
+    function onNavigationFocus(event) {
+        paintNavigation(event.type === 'focus' ? event.target : (event.relatedTarget || document.body));
     }
 
     function showOsd() {
         if (!session || session.fading) return;
         osd.classList.remove('faded');
         setOsdUp(true);
+        paintNavigation();
         if (session.fadeTimer) clearTimeout(session.fadeTimer);
         session.fadeTimer = setTimeout(fadeOsd, osdDelay());
     }
@@ -96,6 +118,7 @@
         }
         PlayerAudio.close(false);
         closeSubtitles(false);
+        closeQuality(false);
         session.fading = false;
 
         /* Focus must leave the controls with the OSD, otherwise the next
@@ -104,6 +127,7 @@
         if (active && active !== document.body && osd.contains(active)) active.blur();
 
         osd.classList.add('faded');
+        paintNavigation();
         setOsdUp(false);
     }
 
@@ -129,6 +153,9 @@
     function paintPlayButton() {
         if (!els || !els.playGlyph || !session) return;
         var want = Player.isPaused() ? 'play' : 'pause';
+        var label = want === 'play' ? 'Play' : 'Pause';
+        els.playBtn.setAttribute('aria-label', label);
+        els.playBtn.title = label;
         if (session.playGlyph === want) return;
 
         session.playGlyph = want;
@@ -184,6 +211,7 @@
         btn.tabIndex = -1;
 
         if (spec.id === 'play') {
+            els.playBtn = btn;
             els.playGlyph = U.el('span', 'osd-glyph');
             els.playGlyph.appendChild(global.Icons.el('play', 38));
             btn.appendChild(els.playGlyph);
@@ -533,6 +561,7 @@
             session.skipVisible = false;
         }
         if (document.activeElement === els.skipBtn) els.skipBtn.blur();
+        paintNavigation();
     }
 
     function performSkip(segment) {
@@ -1507,14 +1536,15 @@
             flash(deltaMs > 0 ? 'Seeking forward' : 'Seeking back');
         } else {
             Player.seekTo(target, true);
-            flash(deltaMs > 0 ? '+10 seconds' : '-10 seconds');
+            flash((deltaMs > 0 ? '+' : '-') + (Math.abs(deltaMs) / 1000) + ' seconds');
         }
     }
 
     function togglePlay() {
         if (SyncPlay.isEnabled()) {
+            var wasPaused = Player.isPaused();
             SyncPlay.playPause();
-            flash(Player.isPaused() ? 'Playing' : 'Paused');
+            flash(wasPaused ? 'Playing' : 'Paused');
             return;
         }
         if (Player.isPaused()) {
@@ -1638,6 +1668,9 @@
                 break;
 
             case KEY.PLAY:
+                if (Player.isPaused()) togglePlay();
+                break;
+
             case KEY.PLAY_PAUSE:
                 togglePlay();
                 break;
@@ -1673,6 +1706,11 @@
         if (current.audioCheckTimer) clearTimeout(current.audioCheckTimer);
 
         document.removeEventListener('keydown', onKeyDown, true);
+        if (osd) {
+            osd.removeEventListener('focus', onNavigationFocus, true);
+            osd.removeEventListener('blur', onNavigationFocus, true);
+        }
+        if (els && els.track) els.track.classList.remove('seek-active');
 
         if (els && els.infoPanel) els.infoPanel.classList.add('hidden');
         if (els && els.subtitlePanel) els.subtitlePanel.classList.add('hidden');
@@ -1805,6 +1843,7 @@
                 current: U.$('#timeCurrent'),
                 total: U.$('#timeTotal'),
                 state: U.$('#ctlState'),
+                hint: U.$('#osdHint'),
                 buttons: U.$('#osdButtons'),
                 infoPanel: U.$('#playbackInfo'),
                 subtitlePanel: U.$('#subtitlePanel'),
@@ -1817,6 +1856,7 @@
                 qualityList: U.$('#qualityList'),
                 qualityBtn: null,
                 skipLabel: null,
+                playBtn: null,
                 playGlyph: null,
                 subtitleLayer: U.$('#subtitleLayer')
             };
@@ -1886,6 +1926,8 @@
             if (els.audioPanel) els.audioPanel.classList.add('hidden');
             if (els.qualityPanel) els.qualityPanel.classList.add('hidden');
             buildControls();
+            osd.addEventListener('focus', onNavigationFocus, true);
+            osd.addEventListener('blur', onNavigationFocus, true);
 
             paintTitle(item);
             paintBadges();

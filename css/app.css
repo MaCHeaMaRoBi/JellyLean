@@ -1188,6 +1188,11 @@ body.osd-up .subtitle-layer { transform: translateY(-190px); }
     background: #f4f7fa;
 }
 
+.progress-track.seek-active .progress-head {
+    transform: scale(1.25);
+    box-shadow: 0 0 0 3px #0a0d12, 0 0 0 6px #4fe3c8;
+}
+
 .progress-times {
     display: flex;
     justify-content: space-between;

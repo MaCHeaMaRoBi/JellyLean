@@ -427,6 +427,7 @@
     Player.resume = function () {
         if (state.paused === false) return;
         if (state.mode === 'avplay' && av) {
+            state.paused = false;
             try { av.play(); } catch (e) { console.warn(e); }
             /* AVPlay's own PLAYING/PAUSED events are swallowed because the flag
                is already set when they arrive, so announce the change here. */
@@ -443,6 +444,7 @@
     Player.pause = function () {
         if (state.paused) return;
         if (state.mode === 'avplay' && av) {
+            state.paused = true;
             try { av.pause(); } catch (e) { console.warn(e); }
             Player.emit('paused');
         } else if (videoEl) {
